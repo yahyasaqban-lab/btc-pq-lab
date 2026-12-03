@@ -1,0 +1,9 @@
+[project]
+name = "btc-pq-lab"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.13"
+dependencies = [
+    "coincurve>=21.0.0",
+    "liboqs-python>=0.16.0.2",
+]
