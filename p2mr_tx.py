@@ -87,8 +87,8 @@ class Tx:
         return (self.weight() + 3) // 4
 
 
-def bip341_script_sighash(tx: Tx, idx: int, spent: list, tapleaf: bytes) -> bytes:
-    """BIP-341 signature message, SIGHASH_DEFAULT, script path (ext_flag = 1)."""
+def bip341_script_sighash(tx: Tx, idx: int, spent: list, tapleaf: bytes, key_version: int = 0) -> bytes:
+    """BIP-341/342 signature message, SIGHASH_DEFAULT, script path (ext_flag = 1)."""
     m = bytes([SIGHASH_DEFAULT])
     m += struct.pack("<i", tx.version) + struct.pack("<I", tx.locktime)
     m += sha256(b"".join(i.outpoint() for i in tx.vin))
@@ -98,7 +98,7 @@ def bip341_script_sighash(tx: Tx, idx: int, spent: list, tapleaf: bytes) -> byte
     m += sha256(b"".join(o.ser() for o in tx.vout))
     m += bytes([1 * 2 + 0])                       # spend_type: ext_flag 1, no annex
     m += struct.pack("<I", idx)
-    m += tapleaf + b"\x00" + struct.pack("<I", 0xFFFFFFFF)  # key_version, codesep_pos
+    m += tapleaf + bytes([key_version]) + struct.pack("<I", 0xFFFFFFFF)  # key_version, codesep_pos
     return tagged_hash("TapSighash", b"\x00" + m)  # epoch 0
 
 

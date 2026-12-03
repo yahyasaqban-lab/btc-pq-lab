@@ -16,7 +16,8 @@ import oqs
 from p2mr_toy import branch_hash, compact_size, push, segwit_address, tagged_hash
 from p2mr_tx import Tx, TxIn, TxOut, bip341_script_sighash
 
-LEAF_PQ = 0xC2
+LEAF_PQ = 0xC2            # control byte 0xc3: BIP 360 sets the low bit
+KEY_VERSION_MLDSA = 2     # BIP 342 key_version for OP_CHECKSIG_MLDSA
 LEAF_TAPSCRIPT = 0xC0
 OP_CHECKSIG = 0xAC
 OP_CHECKSIG_MLDSA = 0xC4
@@ -71,8 +72,8 @@ def main() -> None:
         spent = [TxOut(amount, spk)]
         tx = Tx(vin=[TxIn(bytes.fromhex(fund_txid)[::-1], vout, sequence=0xFFFFFFFD)],
                 vout=[TxOut(amount - fee, bytes.fromhex(pay_to_hex))])
-        msg = bip341_script_sighash(tx, 0, spent, pq_h)
-        tx.vin[0].witness = [signer.sign(msg), pq_leaf, bytes([LEAF_PQ]) + other_h]
+        msg = bip341_script_sighash(tx, 0, spent, pq_h, KEY_VERSION_MLDSA)
+        tx.vin[0].witness = [signer.sign(msg), pq_leaf, bytes([LEAF_PQ | 1]) + other_h]
         return tx
 
     dest = node("getaddressinfo", node("getnewaddress", "", "bech32m"))["scriptPubKey"]
