@@ -1,0 +1,16 @@
+Snapshot v2 at block 00000000000000000000a180b49c6f02219362786ded09565c9c5b2a40d3abbf
+161,996,256 UTXOs, 20,120,972.97 BTC
+
+type                             UTXOs               BTC  exposure
+P2TR                        52,305,647        206,362.73  EXPOSED
+P2WPKH                      49,690,901      8,324,949.71  hidden
+P2PKH                       43,033,873      4,487,656.02  hidden
+P2SH                        11,409,800      3,641,475.25  hidden
+P2WSH                        2,823,829      1,749,074.83  hidden
+P2MS (bare multisig)         2,568,852             67.48  EXPOSED
+other witness version           98,151              0.54  
+P2PK                            44,891      1,708,768.79  EXPOSED
+non-standard                    20,312          2,617.61  
+
+Structurally exposed: 54,919,390 UTXOs (33.9%), 1,915,199.00 BTC
+Reused hidden-key addresses add more; this scan cannot see reuse.

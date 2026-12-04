@@ -9,3 +9,6 @@ wheels/
 # Virtual environments
 .venv
 utxo.dat
+results/utxo.dat
+results/scan.log
+results/scan.done
