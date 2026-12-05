@@ -1,4 +1,4 @@
-# Draft: Delving Bitcoin post (not posted)
+# Delving Bitcoin post (ready, not yet posted)
 
 **Title:** P2MR + ML-DSA-44 on Inquisition, and how many UTXOs expose public keys
 
@@ -58,15 +58,17 @@ Things I ran into:
   BIP-118 1-byte key form). P2MR has none, so a straightforward port can crash
   on those paths; they need to fail cleanly instead.
 - Depth-zero spends: BIP-360 reserves them for a future soft fork, so I made
-  them non-standard. I've asked the authors whether the BIP should say so.
+  them non-standard. I've asked the authors whether the BIP should recommend a policy (a reviewer on bitcoin/bips#2198 suggested handling it through policy).
 
 ## 4. Open questions
 
 1. Raising the element limit per leaf version vs. chunking keys and signatures
    to stay within 520 bytes. Raising it changes worst-case stack memory
-   from 520 kB to 4 MB per script. Comparison in `size-limit-alternatives.md`.
+   from 520 kB to 4 MB per script. Comparison: https://github.com/yahyasaqban-lab/btc-pq-lab/blob/main/docs/size-limit-alternatives.md
 2. Which scheme should be the default PQ leaf: Falcon (small, hard to implement
    safely), ML-DSA (middle) or SLH-DSA (large, hash-only assumptions)?
 3. What should happen to the 1.70M BTC in early P2PK outputs?
 
-Code: [repository links to add once public]
+Code:
+- Prototype (Inquisition 29.x, branch `p2mr-mldsa`): https://github.com/yahyasaqban-lab/bitcoin-inquisition-p2mr/tree/p2mr-mldsa
+- Measurements, UTXO scanner, spend vectors and the size-limit comparison: https://github.com/yahyasaqban-lab/btc-pq-lab
