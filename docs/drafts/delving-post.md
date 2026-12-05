@@ -64,7 +64,7 @@ Things I ran into:
 
 1. Raising the element limit per leaf version vs. chunking keys and signatures
    to stay within 520 bytes. Raising it changes worst-case stack memory
-   from 520 kB to 4 MB per script. Comparison: https://github.com/yahyasaqban-lab/btc-pq-lab/blob/main/docs/size-limit-alternatives.md
+   from 520 kB to 4 MB per script. Comparison: `docs/size-limit-alternatives.md` in the lab repo (linked below).
 2. Which scheme should be the default PQ leaf: Falcon (small, hard to implement
    safely), ML-DSA (middle) or SLH-DSA (large, hash-only assumptions)?
 3. What should happen to the 1.70M BTC in early P2PK outputs?
