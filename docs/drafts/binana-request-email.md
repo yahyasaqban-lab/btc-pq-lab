@@ -1,4 +1,4 @@
-# Email to Anthony Towns: BIN number request (ready, not yet sent)
+# Email to Anthony Towns: BIN number request (sent 2026-12-05)
 
 **To:** aj@erisian.com.au
 **Subject:** BIN request: P2MR with OP_CHECKSIG_MLDSA
