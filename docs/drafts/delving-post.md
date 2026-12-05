@@ -70,5 +70,5 @@ Things I ran into:
 3. What should happen to the 1.70M BTC in early P2PK outputs?
 
 Code:
-- Prototype (Inquisition 29.x, branch `p2mr-mldsa`): https://github.com/yahyasaqban-lab/bitcoin-inquisition-p2mr/tree/p2mr-mldsa
-- Measurements, UTXO scanner, spend vectors and the size-limit comparison: https://github.com/yahyasaqban-lab/btc-pq-lab
+- Prototype (Inquisition 29.x, branch `p2mr-mldsa`): https://gitlab.com/yahyasaqban/bitcoin-inquisition-p2mr/-/tree/p2mr-mldsa
+- Measurements, UTXO scanner, spend vectors and the size-limit comparison: https://gitlab.com/yahyasaqban/btc-pq-lab
