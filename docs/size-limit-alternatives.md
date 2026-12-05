@@ -2,9 +2,10 @@
 
 ML-DSA-44 public keys are 1,312 bytes and signatures 2,420 bytes. Tapscript
 stack elements are capped at 520 bytes (`MAX_SCRIPT_ELEMENT_SIZE`), so any
-post-quantum `CHECKSIG` has to deal with that limit. Recommendation: keep the
-per-leaf-version limit (option A) for experiments, and build option B for
-comparison before proposing anything.
+post-quantum `CHECKSIG` has to deal with that limit. Options A and B are both
+implemented in the prototype and measured below. Recommendation: B costs
+only 5 vbytes per spend and keeps the stack invariant, so it is a serious
+alternative to A; the choice is mainly about script ergonomics and policy.
 
 ## A. Raise the limit under a new leaf version (implemented)
 
@@ -20,18 +21,25 @@ Leaf `0xc2` in P2MR allows 4,000-byte elements; everything else keeps 520.
 * Other opcodes (`OP_CAT`, hashing) see larger inputs; their limits need a
   review per opcode under this leaf version.
 
-## B. Keep 520 bytes and split data into chunks
+## B. Keep 520 bytes and split data into chunks (implemented)
 
-The opcode takes the key and signature as chunks of at most 520 bytes:
-`<sig_1> .. <sig_n> <n> <pk_1> .. <pk_k> <k> OP_CHECKSIG_MLDSA`, and joins
-them before verifying.
+`OP_CHECKSIG_MLDSA_CHUNKED` (0xc5) takes the key and signature as chunks of
+at most 520 bytes, `<sig_1> .. <sig_n> <n> <pk_1> .. <pk_k> <k>`, joins them
+and runs the same check as `OP_CHECKSIG_MLDSA`. It works under the ordinary
+tapscript leaf `0xc0`.
 
 * Keeps the 520-byte stack invariant; no memory change.
-* About 8 extra bytes per spend for pushes and counts (5 sig chunks + 3 key
-  chunks + 2 counts).
-* Opcode semantics are more complex (variable stack consumption, chunk-size
-  rules to avoid malleability: every chunk but the last must be exactly 520
-  bytes).
+* Measured cost (unit test `p2mr_mldsa_chunked_vs_leaf_version_size`): the
+  leaf script is 7 bytes larger (1,323 vs 1,316) and the witness 21 bytes
+  larger (3,798 vs 3,777), so a one-input spend is **5 vbytes** larger
+  (1,044 vs 1,039 vB, +0.5%).
+* Malleability: every chunk but the last must be exactly 520 bytes and the
+  last non-empty, so each key and signature has one encoding; counts must be
+  minimally encoded; at most 5 chunks each. `n = 0` is the empty signature.
+* Opcode semantics are more complex (variable stack consumption).
+* **Policy:** under leaf `0xc0` the 520-byte witness chunks exceed the
+  80-byte tapscript witness item limit, so B is non-standard today and would
+  need that limit raised for P2MR spends (a policy change, not consensus).
 * Keys in the leaf script also have to be chunked, which makes scripts
   harder to read and to template.
 
@@ -58,6 +66,6 @@ It only helps scripts that reference the same key many times.
 | Option | Stack invariant | Consensus complexity | Extra bytes per spend | Main risk |
 | --- | --- | --- | --- | --- |
 | A. Leaf-version limit | Changed (one leaf version) | Low | 0 | Stack memory |
-| B. Chunking | Kept | Medium | About 8 | Malleability rules, script ergonomics |
+| B. Chunking | Kept | Medium | 28 (5 vB) | Script ergonomics, policy limit |
 | C. Annex or new field | Kept | High | Small | Large new design |
 | D. Key hash | Not solved | Low | +32 | Doesn't fix the limit |
