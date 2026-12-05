@@ -1,4 +1,4 @@
-# Email to the BIP-360 authors (ready, not yet sent)
+# Email to the BIP-360 authors (sent 2026-12-05)
 
 **To:** hunter@surmount.systems, ethan.r.heilman@gmail.com, isabel.duke@gmail.com
 **Subject:** BIP-360: relay policy for depth-zero spends?
