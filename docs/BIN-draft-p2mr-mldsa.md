@@ -65,7 +65,9 @@ script execution.
 ### Policy
 
 P2MR inputs are standard while the deployment is active. Annexes are
-non-standard. Leaf `0xc0` keeps the 80-byte tapscript stack item limit;
+non-standard. Depth-zero spends (1-byte control block) are valid by
+consensus but non-standard, like unknown leaf versions: BIP-360 reserves
+them for a future soft fork. Leaf `0xc0` keeps the 80-byte tapscript stack item limit;
 leaf `0xc2` has no additional policy limit on element size.
 
 ## Rationale
