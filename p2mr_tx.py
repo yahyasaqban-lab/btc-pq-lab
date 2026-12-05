@@ -19,6 +19,7 @@ from p2mr_toy import (branch_hash, compact_size, leaf_hash, make_leaf,
                       OP_CHECKSIG_MLDSA, OP_CHECKSIG_SLHDSA)
 
 SIGHASH_DEFAULT = 0x00
+SIGHASH_ALL = 0x01
 
 
 def sha256(b: bytes) -> bytes:
@@ -87,9 +88,13 @@ class Tx:
         return (self.weight() + 3) // 4
 
 
-def bip341_script_sighash(tx: Tx, idx: int, spent: list, tapleaf: bytes, key_version: int = 0) -> bytes:
-    """BIP-341/342 signature message, SIGHASH_DEFAULT, script path (ext_flag = 1)."""
-    m = bytes([SIGHASH_DEFAULT])
+def bip341_script_sighash(tx: Tx, idx: int, spent: list, tapleaf: bytes, key_version: int = 0,
+                          hash_type: int = SIGHASH_DEFAULT) -> bytes:
+    """BIP-341/342 signature message, script path (ext_flag = 1).
+
+    Only SIGHASH_DEFAULT and SIGHASH_ALL, which commit to the same data."""
+    assert hash_type in (SIGHASH_DEFAULT, SIGHASH_ALL)
+    m = bytes([hash_type])
     m += struct.pack("<i", tx.version) + struct.pack("<I", tx.locktime)
     m += sha256(b"".join(i.outpoint() for i in tx.vin))
     m += sha256(b"".join(struct.pack("<q", o.value) for o in spent))
