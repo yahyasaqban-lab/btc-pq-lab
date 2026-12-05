@@ -65,7 +65,7 @@ def main() -> None:
     vectors = [
         spend("valid: ML-DSA-44 leaf at depth 1, SIGHASH_DEFAULT (2420-byte signature)"),
         spend("valid: SIGHASH_ALL (2421-byte signature ending in 0x01)", hash_type=SIGHASH_ALL),
-        spend("valid: depth-zero leaf succeeds without executing (BIP 360), even an OP_RETURN script",
+        spend("valid (consensus only, non-standard): depth-zero leaf succeeds without executing (BIP 360), even an OP_RETURN script",
               script=bytes([OP_RETURN]), depth_zero=True),
         spend("invalid: output amount changed after signing", result="MLDSA_SIG",
               tx_edit=lambda tx: setattr(tx.vout[0], "value", tx.vout[0].value - 1)),

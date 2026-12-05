@@ -26,7 +26,7 @@
    "result": "OK"
   },
   {
-   "description": "valid: depth-zero leaf succeeds without executing (BIP 360), even an OP_RETURN script",
+   "description": "valid (consensus only, non-standard): depth-zero leaf succeeds without executing (BIP 360), even an OP_RETURN script",
    "tx": "0200000000010125a6a3d0f33e1fa4f794742de9cb3d82c2c9730f124976973f389a2efe5c81220000000000fdffffff01e87a010000000000225120665d0698dbc8fb95afc25c3a4d9cf280d87a585b7999243ca6008fd03258975f02016a01c300000000",
    "prevouts": [
     {
