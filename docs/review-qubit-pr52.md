@@ -11,12 +11,14 @@ they are estimates and say so.
 
 The post-quantum core (P2MR, a 0xc2 leaf with ML-DSA, a CSFS that accepts PQ keys) matches
 what my prototype implements and measures, and I'd like to help build it. Six problems
-should be fixed before the bundle goes further. The first two are serious.
+should be fixed before the bundle goes further. Ranked: 1 and 2 are blocking; 3 is a
+consistency fix; 4 to 6 should be fixed before the drafts are final.
 
-1. **RDPS makes coins created after activation unspendable with ordinary signatures**
-   (rule 2, 32-byte cap on witness items). Coins created before activation are grandfathered
-   per UTXO and stay spendable.
-2. **Under Protocol Federalism a node's activation decision is not enforced by consensus**,
+1. **RDPS grandfathering protects existing coins but not new ones** (blocking). Rule 2's
+   32-byte cap makes ordinary signatures invalid, so a P2WPKH output created after
+   activation cannot be spent.
+2. **Under Protocol Federalism a node's activation decision is not enforced by consensus**
+   (blocking),
    so nodes can disagree about which blocks are valid and the network can split.
 3. **Two different BIP-360 "0.13.0"s.** #52 labels its BIP-360 edit 0.13.0 but keeps
    depth-zero auto-success; #2388's 0.13.0 restores script execution at depth zero.
@@ -30,10 +32,20 @@ should be fixed before the bundle goes further. The first two are serious.
    string, a CSFS signature can be reused as a transaction signature. I've implemented the
    fix in my prototype (section 6).
 
-## 1. RDPS rule 2 would make new outputs unspendable with ordinary signatures (serious)
+## 1. RDPS: grandfathering covers existing coins, not new ones (blocking)
 
-Rule 2 makes "script argument witness items exceeding 32 bytes" invalid for UTXOs created
-after activation. The exclusions cover witness scripts, control blocks, annexes and Taproot
+The draft has thought about unspendability. Line 55: "Inputs spending UTXOs that were created
+before the activation height are exempt from the seven rules above. This grandfathering
+ensures that no existing coins can be frozen or rendered unspendable by this soft fork."
+Line 175: "Coins that already exist must remain spendable as they were, or this fork
+confiscates."
+
+That covers coins that exist at activation. It does not cover coins created afterwards,
+including by today's wallets: a P2WPKH output created at block N+1 cannot be spent at N+2.
+
+Rule 2 (line 46): "OP_PUSHDATA* payloads and script argument witness items exceeding 32 bytes
+are invalid". The exclusions cover witness scripts, control blocks, annexes and Taproot
+key-path signatures, but not signatures or public keys passed as script arguments. The exclusions cover witness scripts, control blocks, annexes and Taproot
 key-path signatures, but not signatures or public keys passed as script arguments. That
 means:
 
@@ -43,14 +55,27 @@ means:
 - **P2TR script path and P2MR leaf 0xc0:** a 64-byte Schnorr signature passed to
   `OP_CHECKSIG` exceeds the cap, so tapscript signature checks on new outputs fail. Only
   Taproot key-path spends and MASS reconstruction at 0xc2 survive.
-- **P2PKH and P2SH:** rule 2 also caps "OP_PUSHDATA* payloads". The draft applies it to
-  every push: RDPS line 192 says P2SH redeemScripts "larger than 32 bytes cannot be pushed",
-  and redeemScripts of 33 to 75 bytes use direct pushes. So the 72-byte signature and
-  33-byte key of a P2PKH spend are invalid too.
+- **P2PKH and P2SH:** line 83 says "The BIP16 redeemScript push in scriptSig is an
+  OP_PUSHDATA* payload. It is not exempt." A redeemScript of 33 to 75 bytes is pushed with a
+  direct push, so the draft counts direct pushes as OP_PUSHDATA* payloads. The 72-byte
+  signature and 33-byte key of a P2PKH spend are therefore invalid too.
 
 The draft says funds are at risk only in "narrow pre-signed, NUMS-locked, deep-leaf or
 `OP_IF` constructions". As written, any wallet that keeps sending to P2WPKH after activation
 loses access to those funds.
+
+**The fix is not a general exemption for signatures and keys.** Those are the largest
+script arguments, so exempting them wholesale reopens what rule 2 is meant to close. Two
+honest options:
+
+- a narrow exemption: only elements consumed by a signature opcode, in defined spending
+  paths (v0 witness programs, tapscript `OP_CHECKSIG` operands), at the standard sizes (DER
+  ECDSA up to 73 bytes, 33-byte compressed keys, 64- or 65-byte Schnorr signatures);
+- or accept the cost in the text: new P2WPKH, P2PKH and tapscript-signature outputs are
+  unspendable, and wallets must move to Taproot key path or MASS at activation.
+
+Even the narrow exemption leaves some room to embed data in key fields that are never
+checked, such as unused keys in bare multisig. Its size is for RDPS to decide.
 
 Two more effects on post-quantum migration:
 
@@ -62,7 +87,7 @@ Two more effects on post-quantum migration:
 - **Rule 7 (executing `OP_IF` invalid):** this forbids conditional scripts in every new
   tapscript and P2MR leaf, which existing protocols and miniscript output rely on.
 
-## 2. Protocol Federalism: a node's activation decision is not enforced by consensus (serious)
+## 2. Protocol Federalism: a node's activation decision is not enforced by consensus (blocking)
 
 Each node chooses per feature between Threshold, Canary or Rejected activation, and chooses
 its own threshold (`-pfAT`). Nothing makes nodes agree on when a rule starts to apply. The
@@ -94,7 +119,7 @@ Additional issues:
 **Suggestion:** activate the post-quantum suite on its own, with one set of deployment
 parameters that every node shares. Leave configurability to relay policy.
 
-## 3. Depth zero: two BIP-360 versions both called 0.13.0
+## 3. Depth zero: two BIP-360 versions both called 0.13.0 (consistency)
 
 The PR's own `bip-0360.mediawiki` is labelled Version 0.13.0. Its changelog entry is about the
 MerkleScript leaf table, and it keeps depth zero anyone-can-spend (line 245: "script
@@ -108,7 +133,9 @@ execution at depth zero. I tested #2388: all 23 of its spending vectors pass, an
 - a single-leaf ML-DSA output becomes possible;
 - MerkleScript's witness-field steps lose the `m = 0` succeed line.
 
-## 4. Validation weight for post-quantum types: what 50 costs
+## 4. Validation weight for post-quantum types: what 50 costs (before final)
+
+**Proposal:** weight 100 for ML-DSA-44, and measured values for the other MASS types.
 
 #52 states the weight outright. MerkleScript line 209: "Executing a signature opcode with a
 non-empty reconstructed signature still decrements the BIP 342 sigops budget by 50". That is
@@ -145,7 +172,7 @@ verification time sets the worst case.
 - **Suggestion:** set a weight per MASS type from measurements: 100 for ML-DSA-44, and SLH-DSA
   and ML-DSA-87 measured. I can extend our worst-case benchmark to each type.
 
-## 5. MASS encoding
+## 5. MASS encoding (before final)
 
 - **Hybrid type values collide with single types.**
   - Values 0x00–0x06 are single algorithms; anything else is a bitfield over identifiers 0–6.
@@ -172,7 +199,7 @@ verification time sets the worst case.
   hybrid with Schnorr it still fits. In a hybrid with any post-quantum type it does not:
   ML-DSA-44 adds 118 elements, SLH-DSA-128s 248, ML-DSA-87 227.
 
-## 6. CSFS with post-quantum keys (PQ_CSFS)
+## 6. CSFS with post-quantum keys (PQ_CSFS, before final)
 
 MerkleScript overloads `OP_CHECKSIGFROMSTACK` (0xcc) for MASS types, dispatching on the
 CompactSize type prefix (0x03 for ML-DSA-44). I've implemented the ML-DSA-44 case on my
