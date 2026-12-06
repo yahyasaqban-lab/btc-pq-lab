@@ -19,7 +19,9 @@ one thread.
   transaction and coinbase).
 * Signatures are valid (an invalid one stops validation early).
 * No signature cache.
-* Apple M4, release build, one thread; median of 5 runs, repeated 3 times.
+* Release build, one thread; median of 5 runs, repeated 3 times, on an
+  Apple M4 and on an Intel Xeon Platinum 8581C (2 vCPU GitLab shared
+  runner, `.gitlab-ci.yml` on the prototype branch).
 * ML-DSA-44 uses mldsa-native's portable C code (no assembly backends).
 
 The budget itself is tested: a witness pays for exactly
@@ -28,23 +30,33 @@ floor((size + 50) / 100) ML-DSA checks, and one more fails
 
 ## Results
 
-| | Checks per block | Block validation | Per check |
-| --- | --- | --- | --- |
-| Schnorr (weight 50) | 79,796 | 1.16-1.20 s | 14.6-15.1 us |
-| ML-DSA-44 (weight 100) | 39,900 | 1.11 s | 27.9 us |
+| Machine | Signature | Checks per block | Block validation | Per check |
+| --- | --- | --- | --- | --- |
+| Apple M4 | Schnorr (weight 50) | 79,796 | 1.16-1.20 s | 14.6-15.1 us |
+| Apple M4 | ML-DSA-44 (weight 100) | 39,900 | 1.11 s | 27.9 us |
+| Xeon 8581C | Schnorr (weight 50) | 79,796 | 2.90-3.05 s | 36.4-38.3 us |
+| Xeon 8581C | ML-DSA-44 (weight 100) | 39,900 | 2.94-3.34 s | 73.6-83.6 us |
 
-* One ML-DSA-44 check costs **1.85-1.91** Schnorr checks.
-* With a weight of 100, the worst-case ML-DSA block takes **0.92-0.95x**
-  as long as today's worst-case Schnorr block, so the proposal does not
-  raise the worst case.
-* A weight of about 93-96 would make them equal; 100 leaves a small margin.
+| Machine | One ML-DSA-44 check, in Schnorr checks | Worst-case block vs Schnorr's | Weight for equal worst case |
+| --- | --- | --- | --- |
+| Apple M4 | 1.85-1.91 | 0.92-0.95x | 93-96 |
+| Xeon 8581C | 1.92-2.22 | 0.96-1.11x | 96-111 |
+
+* On ARM, a weight of 100 keeps the worst case slightly below today's.
+* On x86 with portable C, a weight of 100 is about break-even: the worst
+  ML-DSA block took between 4% less and 11% more time than the worst
+  Schnorr block. The shared runner is noisy, so the spread is wide.
+* So 100 is the right order of magnitude but has no safety margin on x86.
+  Two ways to get one: build mldsa-native with its native backends (AVX2
+  on x86, AArch64 on ARM), which speed up verification, or raise the
+  weight to about 120 for the portable build.
 
 ## Caveats
 
-* One machine (ARM). The ratio should be measured on x86 too, where
-  libsecp256k1 and mldsa-native both have different performance profiles.
-* mldsa-native's assembly backends (AArch64, AVX2) would make ML-DSA
+* Two machines, one of them a shared cloud VM. Dedicated x86 hardware
+  would narrow the x86 range.
+* mldsa-native's native backends (AArch64, AVX2) would make ML-DSA
   faster, which only lowers the ratio; the portable build is the
-  conservative case.
+  conservative case. Measuring the native backends is the next step.
 * Repeating one key lets an implementation cache the unpacked public key;
   this one doesn't, so the measurement is the worst case for that too.
