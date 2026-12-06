@@ -64,8 +64,14 @@ floor((size + 50) / 100) ML-DSA checks, and one more fails
 
 * Two machines, one of them a shared cloud VM. Dedicated x86 hardware
   would narrow the x86 range.
-* The x86 native build needs AVX2 at compile time (`-mavx2 -mbmi2`); a
-  release build would need runtime CPU detection, as Bitcoin Core does for
-  SHA-256, with portable C as the fallback.
+* Runtime selection: mldsa-native is built twice (portable C and native)
+  and the node picks one on first use. On x86-64 it uses AVX2 only if
+  CPUID reports AVX2, BMI2 and POPCNT and XGETBV shows the OS saves YMM
+  state (the checks Bitcoin Core makes for SHA-256); on AArch64 it uses
+  NEON. Tested: both implementations agree on 128 valid signatures and on
+  single-bit corruptions of signature, key and message; the Xeon selects
+  AVX2 (0.87-0.91 Schnorr checks per ML-DSA check, worst-case block
+  0.44-0.46x); under qemu as a Nehalem CPU (no AVX) the same binary
+  selects portable C and passes the ML-DSA, spend and BIP-360 vectors.
 * Repeating one key lets an implementation cache the unpacked public key;
   this one doesn't, so the measurement is the worst case for that too.
