@@ -1,6 +1,6 @@
 # Email to Anthony Towns: BIN number request (sent 2026-12-05)
 
-**To:** aj@erisian.com.au
+**To:** Anthony Towns (AJ)
 **Subject:** BIN request: P2MR with OP_CHECKSIG_MLDSA
 **Attach:** 0001-Introduce-BIN-2026-0004-for-P2MR-with-OP_CHECKSIG_ML.patch
 
