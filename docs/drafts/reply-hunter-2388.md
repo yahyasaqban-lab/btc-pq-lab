@@ -1,4 +1,4 @@
-# Reply to Hunter Beast re bitcoin/bips#2388 (ready, not yet sent)
+# Reply to Hunter Beast re bitcoin/bips#2388 (sent 2026-12-06)
 
 Reply in the existing thread (Reply all).
 
