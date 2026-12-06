@@ -75,11 +75,11 @@ leaf `0xc2` has no additional policy limit on element size.
 * **key_version 2**: domain-separates ML-DSA signature messages from
   Schnorr (0) and ANYPREVOUT (1) messages.
 * **Validation weight 100**: the worst-case block (one block-filling input
-  of 39,900 repeated ML-DSA-44 checks) validates in 0.38-0.45x the time of
-  today's Schnorr worst case (79,796 checks) with mldsa-native's native
-  backends, measured on an Apple M4 and an x86-64 Xeon (AVX2), where one
-  ML-DSA-44 check costs 0.76-0.90 Schnorr checks. With portable C it is
-  about break-even (0.92-1.11x). See btc-pq-lab
+  of 39,900 repeated ML-DSA-44 checks) validates in 0.38-0.39x (Apple M4)
+  and 0.44-0.46x (x86-64 Xeon, AVX2) the time of today's Schnorr worst case
+  (79,796 checks) with mldsa-native's native backends, where one ML-DSA-44
+  check costs 0.76-0.91 Schnorr checks. With portable C it is 0.92-0.95x on
+  the M4 and 0.96-1.11x on the Xeon, at or up to 11% above today's. See btc-pq-lab
   docs/worst-case-validation.md.
 * **Per-leaf-version element limit**: leaves existing tapscript semantics
   untouched. See `size-limit-alternatives.md` for the alternatives.

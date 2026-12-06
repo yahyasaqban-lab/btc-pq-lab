@@ -87,7 +87,8 @@ the same construction with Schnorr. Single input, so no parallelism:
 
 With mldsa-native's native backends (NEON, AVX2) an ML-DSA-44 check is cheaper
 than a Schnorr check (0.77x on M4, 0.89x on x86), so the worst-case block is
-under half of today's. With portable C, weight 100 is about break-even. The
+under half of today's. With portable C it is 0.92-0.95x on the M4 but
+0.96-1.11x on x86, at or up to 11% above today's worst case. The
 node picks the native code at runtime when the CPU supports it (AVX2 checked
 the way Core does for SHA-256) and falls back to portable C, tested under qemu
 as a CPU without AVX. Open: assembly in consensus code (it is formally verified

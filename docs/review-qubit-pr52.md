@@ -1,0 +1,196 @@
+# Review: QuBit soft fork drafts (cryptoquick/bips#52)
+
+Yahya Saqban, Hayula Labs · 2026-12-06 · read at branch `qubit`, commit `a9289b12`
+
+Drafts read in full: QuBit, Protocol Federalism, MASS and MerkleScript. Read in part: Reduced
+Data Permanent Soft Fork (RDPS: specification and rationale), CTV HASH160 / ExtraData and
+BitBlend (abstract and specification). Numbers are ours where marked "measured"; otherwise
+they are estimates and say so.
+
+## Summary
+
+The post-quantum core (P2MR, a 0xc2 leaf with ML-DSA, a CSFS that accepts PQ keys) matches
+what my prototype implements and measures, and I'd like to help build it. Six problems
+should be fixed before the bundle goes further. The first two are serious.
+
+1. **RDPS makes coins created after activation unspendable with ordinary signatures**
+   (rule 2, 32-byte cap on witness items). Coins created before activation are grandfathered
+   per UTXO and stay spendable.
+2. **Under Protocol Federalism a node's activation decision is not enforced by consensus**,
+   so nodes can disagree about which blocks are valid and the network can split.
+3. **Two different BIP-360 "0.13.0"s.** #52 labels its BIP-360 edit 0.13.0 but keeps
+   depth-zero auto-success; #2388's 0.13.0 restores script execution at depth zero.
+4. **MerkleScript sets a weight of 50 for every MASS type** (line 209). By our measurements
+   that doubles the ML-DSA-44 worst case, and by estimate it multiplies the SLH-DSA worst
+   case many times over.
+5. **MASS has encoding bugs**: hybrid type values collide with single types, the drafts
+   disagree on how unknown types are handled, and signatures can be re-split, so the witness
+   is malleable.
+6. **CSFS with post-quantum keys needs a signature context.** Without a FIPS 204 context
+   string, a CSFS signature can be reused as a transaction signature. I've implemented the
+   fix in my prototype (section 6).
+
+## 1. RDPS rule 2 would make new outputs unspendable with ordinary signatures (serious)
+
+Rule 2 makes "script argument witness items exceeding 32 bytes" invalid for UTXOs created
+after activation. The exclusions cover witness scripts, control blocks, annexes and Taproot
+key-path signatures, but not signatures or public keys passed as script arguments. That
+means:
+
+- **P2WPKH:** the witness is a 71–72-byte ECDSA signature and a 33-byte public key, both over
+  32 bytes. **Every P2WPKH output created after activation becomes unspendable.** The same
+  applies to P2WSH multisig.
+- **P2TR script path and P2MR leaf 0xc0:** a 64-byte Schnorr signature passed to
+  `OP_CHECKSIG` exceeds the cap, so tapscript signature checks on new outputs fail. Only
+  Taproot key-path spends and MASS reconstruction at 0xc2 survive.
+- **P2PKH and P2SH:** rule 2 also caps "OP_PUSHDATA* payloads". The draft applies it to
+  every push: RDPS line 192 says P2SH redeemScripts "larger than 32 bytes cannot be pushed",
+  and redeemScripts of 33 to 75 bytes use direct pushes. So the 72-byte signature and
+  33-byte key of a P2PKH spend are invalid too.
+
+The draft says funds are at risk only in "narrow pre-signed, NUMS-locked, deep-leaf or
+`OP_IF` constructions". As written, any wallet that keeps sending to P2WPKH after activation
+loses access to those funds.
+
+Two more effects on post-quantum migration:
+
+- **Anti-PBA rule (not grandfathered):** at most two legacy-accounted inputs per transaction.
+  That covers P2PKH, P2SH, P2PK and bare multisig, about 57M UTXOs in our scan at block
+  978,844, including the 34,092 early P2PK outputs holding 1.70M BTC. Capping batches at 2
+  instead of 5 adds about 16 vB per migrated legacy coin (our migration model). The cost is
+  modest, but it lands on exactly the coins that most need to move.
+- **Rule 7 (executing `OP_IF` invalid):** this forbids conditional scripts in every new
+  tapscript and P2MR leaf, which existing protocols and miniscript output rely on.
+
+## 2. Protocol Federalism: a node's activation decision is not enforced by consensus (serious)
+
+Each node chooses per feature between Threshold, Canary or Rejected activation, and chooses
+its own threshold (`-pfAT`). Nothing makes nodes agree on when a rule starts to apply. The
+usual reply is that restrictions are always safe to enforce early, but that holds only for
+the node's own transactions, not for which chain it follows. The draft argues that nodes stay on one chain "as long as the
+activated rules are restrictions". That only protects nodes that enforce *fewer* rules. A
+node enforcing a rule that the hash-power majority does not enforce leaves the majority
+chain permanently the first time a block breaks that rule. Examples:
+
+- **Different thresholds:** a node with `-pfAT=60` locks in earlier than one at 80. A miner
+  who is not yet enforcing mines a transaction that breaks the rule, and the 60% node splits
+  off.
+- **Canary activation:** whoever solves the secp160k1 discrete log, about 80-bit security, so
+  a large classical effort rather than necessarily a quantum computer, decides when Canary
+  nodes start enforcing. Lock-in also flips with reorgs at depth 100.
+- **Exchanges and merchants on different settings** see different chain tips. That is the
+  setting for double spends.
+
+Additional issues:
+
+- **Version bits:** eight BIP 8 bits held open until 2140 tie up the version-bits space for
+  more than a century.
+- **BitBlend:** the bundle includes a hard fork (BitBlend's header says "Consensus (hard
+  fork)"), while the "pure restriction" argument assumes soft forks only.
+- **Bundled controversy:** drivechains (BIP 300/301) and permanent data restrictions are
+  among the most contested proposals of recent years. Putting them in one package makes the
+  post-quantum parts as hard to activate as the most contested part.
+
+**Suggestion:** activate the post-quantum suite on its own, with one set of deployment
+parameters that every node shares. Leave configurability to relay policy.
+
+## 3. Depth zero: two BIP-360 versions both called 0.13.0
+
+The PR's own `bip-0360.mediawiki` is labelled Version 0.13.0. Its changelog entry is about the
+MerkleScript leaf table, and it keeps depth zero anyone-can-spend (line 245: "script
+execution is skipped and validation automatically succeeds"). QuBit, MASS, MerkleScript and
+RDPS assume the same. #2388, which Hunter ACKed, also calls itself 0.13.0 but restores script
+execution at depth zero. I tested #2388: all 23 of its spending vectors pass, and putting the
+0.12 rule back makes exactly one fail. So two different texts carry the same version number.
+#52 should rebase onto #2388 and take the next version number. Then:
+
+- MASS no longer needs its "depth at least 1" requirement;
+- a single-leaf ML-DSA output becomes possible;
+- MerkleScript's witness-field steps lose the `m = 0` succeed line.
+
+## 4. Validation weight for post-quantum types: what 50 costs
+
+#52 states the weight outright. MerkleScript line 209: "Executing a signature opcode with a
+non-empty reconstructed signature still decrements the BIP 342 sigops budget by 50". That is
+the same 50 for every MASS type, post-quantum or not. Below is what that choice costs, against
+100, the weight my prototype uses. The worst-case
+input checks one key and signature repeatedly, and its witness pays for each check. At a
+given weight, the number of checks per block is the same whatever the scheme, so the scheme's
+verification time sets the worst case.
+
+- **ML-DSA-44 at weight 50 (measured):** about 79,800 checks per block, twice as many as at
+  100.
+
+  | Machine | Native code | Portable C |
+  | --- | --- | --- |
+  | Apple M4 | 0.77× today's worst case | 1.85–1.90× |
+  | x86 Xeon | 0.87–0.91× | 1.92–2.22× |
+
+  Without native code, the worst case doubles. At 100, the same builds give 0.38–0.46×
+  (native) and 0.92–1.11× (portable).
+
+  Measurement conditions: Bitcoin Inquisition 29.x, unit test
+  `p2mr_worst_case_block_validation`, `-O2` builds. Native means mldsa-native v2.1.0 with
+  NEON or AVX2 assembly (`WITH_MLDSA_NATIVE=ON`); portable means the same library in C
+  only. Apple M4 locally; Intel Xeon Platinum 8581C on a 2-vCPU GitLab runner. Ratios come
+  from Schnorr and ML-DSA timed in the same binary.
+- **SLH-DSA-SHA2-128s at weight 50 (estimate, not yet measured in script):**
+  - Verification takes 0.22 ms on the M4 (liboqs), about 15× a Schnorr check.
+  - Copying the 520-byte chunks of one signature for another check costs a few dozen script
+    bytes, which the witness-size budget mostly pays for. So about 80,000 checks fit in a
+    block, which is roughly 17 s against today's 1.2 s, about **15×**.
+  - With RDPS active, each check must copy 247 pushes (about 740 bytes of `OP_PICK`). That
+    leaves about 5,400 checks per block, roughly today's worst case.
+  - Because Federalism lets RDPS be switched off independently, the 15× case is reachable.
+- **Suggestion:** set a weight per MASS type from measurements: 100 for ML-DSA-44, and SLH-DSA
+  and ML-DSA-87 measured. I can extend our worst-case benchmark to each type.
+
+## 5. MASS encoding
+
+- **Hybrid type values collide with single types.**
+  - Values 0x00–0x06 are single algorithms; anything else is a bitfield over identifiers 0–6.
+  - So the hybrids {0,1} = 0x03, {0,2} = 0x05 and {1,2} = 0x06 cannot be expressed: those
+    values already mean ML-DSA-44, SLH-DSA-128s and SLH-DSA-256s.
+  - Single-bit values also mean something else (0x04 is ML-DSA-87, not "identifier 2").
+  - A separate hybrid flag bit, or a list of types, would remove the ambiguity.
+- **Unknown types are handled two ways.**
+  - MerkleScript: an unknown type "succeeds without checking a cryptographic signature", as a
+    soft-fork hook.
+  - MASS, Backward Compatibility: "Unknown type integers … are invalid on upgraded nodes".
+  - MASS, hybrid section: bits 7 and above are "invalid".
+  - These need to agree. For later soft forks, succeed-and-discourage is the usual rule.
+- **Witness malleability from reconstruction.**
+  - Pushes are concatenated "until the length is reached; the last push may be shorter", so
+    any split is accepted, for example 31+1 instead of 32.
+  - A relayer can therefore re-split a signature, changing the wtxid and the transaction
+    weight.
+  - Requiring every chunk but the last to be full, as in my prototype's `OP_CHECKSIG_MLDSA_CHUNKED`,
+    makes the encoding unique. That costs nothing: measured at +5 vB per ML-DSA spend
+    against whole elements.
+- **Stack limit.** Under RDPS, with the 1-byte type prefix, an SLH-DSA-SHA2-256s signature
+  is 932 pushes and its key 3, against a 1,000-element stack limit. Alone it fits. In a
+  hybrid with Schnorr it still fits. In a hybrid with any post-quantum type it does not:
+  ML-DSA-44 adds 118 elements, SLH-DSA-128s 248, ML-DSA-87 227.
+
+## 6. CSFS with post-quantum keys (PQ_CSFS)
+
+MerkleScript overloads `OP_CHECKSIGFROMSTACK` (0xcc) for MASS types, dispatching on the
+CompactSize type prefix (0x03 for ML-DSA-44). I've implemented the ML-DSA-44 case on my
+prototype, described in `docs/pq-csfs.md`. The prototype dispatches on key length; ported to
+#52 it would carry the 0x03 prefix, with the same rules. One recommendation for the MASS
+draft comes from it: give ML-DSA signatures a **FIPS 204 context string**, with distinct
+values for CHECKSIG and CSFS (I use `bitcoin/csfs` for CSFS). MASS fixes an empty context for
+SLH-DSA (line 146) but specifies none for ML-DSA (line 137). Without a distinct context, an ML-DSA signature over 32 bytes that happen to equal a
+transaction's sighash would also authorize that transaction. The prototype tests that the two
+kinds of signature cannot be swapped. A second finding: ML-DSA hashes the whole message on every check. With
+4,000-byte messages, a worst-case CSFS block on portable C reaches 1.05× today's worst case
+(measured on the M4). In #52 the inherited 520-byte element limit already bounds the
+message (32 bytes under RDPS), and that bound matters: up to 520 bytes the portable cost
+stays at or below 0.95× at weight 100. At #52's weight of 50 it would be about twice that.
+
+## Where I can help
+
+- PQ_CSFS for the PQ suite, already implemented on my prototype.
+- Worst-case validation benchmarks per MASS type, to set weights from data.
+- Checking the BIP-360 parts against my implementation and test vectors.
+- A canonical chunk encoding for MASS reconstruction.
