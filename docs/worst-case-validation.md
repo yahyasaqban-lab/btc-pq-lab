@@ -22,7 +22,9 @@ one thread.
 * Release build, one thread; median of 5 runs, repeated 3 times, on an
   Apple M4 and on an Intel Xeon Platinum 8581C (2 vCPU GitLab shared
   runner, `.gitlab-ci.yml` on the prototype branch).
-* ML-DSA-44 uses mldsa-native's portable C code (no assembly backends).
+* ML-DSA-44 uses mldsa-native v2.1.0, both as portable C and with its
+  native backends (build option `WITH_MLDSA_NATIVE`: AArch64 NEON with
+  SHA-3 instructions; x86-64 AVX2).
 
 The budget itself is tested: a witness pays for exactly
 floor((size + 50) / 100) ML-DSA checks, and one more fails
@@ -30,33 +32,40 @@ floor((size + 50) / 100) ML-DSA checks, and one more fails
 
 ## Results
 
-| Machine | Signature | Checks per block | Block validation | Per check |
-| --- | --- | --- | --- | --- |
-| Apple M4 | Schnorr (weight 50) | 79,796 | 1.16-1.20 s | 14.6-15.1 us |
-| Apple M4 | ML-DSA-44 (weight 100) | 39,900 | 1.11 s | 27.9 us |
-| Xeon 8581C | Schnorr (weight 50) | 79,796 | 2.90-3.05 s | 36.4-38.3 us |
-| Xeon 8581C | ML-DSA-44 (weight 100) | 39,900 | 2.94-3.34 s | 73.6-83.6 us |
-
-| Machine | One ML-DSA-44 check, in Schnorr checks | Worst-case block vs Schnorr's | Weight for equal worst case |
+| Machine | Signature | Per check | Worst-case block |
 | --- | --- | --- | --- |
-| Apple M4 | 1.85-1.91 | 0.92-0.95x | 93-96 |
-| Xeon 8581C | 1.92-2.22 | 0.96-1.11x | 96-111 |
+| Apple M4 | Schnorr (weight 50, 79,796 checks) | 14.5-15.1 us | 1.15-1.20 s |
+| Apple M4 | ML-DSA-44, portable C (weight 100, 39,900 checks) | 27.9 us | 1.11 s |
+| Apple M4 | ML-DSA-44, native (weight 100, 39,900 checks) | 11.5 us | 0.46 s |
+| Xeon 8581C | Schnorr (weight 50, 79,796 checks) | 36.4-38.9 us | 2.90-3.10 s |
+| Xeon 8581C | ML-DSA-44, portable C (weight 100, 39,900 checks) | 73.6-83.6 us | 2.94-3.34 s |
+| Xeon 8581C | ML-DSA-44, native AVX2 (weight 100, 39,900 checks) | 34.0-34.2 us | 1.36 s |
 
-* On ARM, a weight of 100 keeps the worst case slightly below today's.
-* On x86 with portable C, a weight of 100 is about break-even: the worst
-  ML-DSA block took between 4% less and 11% more time than the worst
-  Schnorr block. The shared runner is noisy, so the spread is wide.
-* So 100 is the right order of magnitude but has no safety margin on x86.
-  Two ways to get one: build mldsa-native with its native backends (AVX2
-  on x86, AArch64 on ARM), which speed up verification, or raise the
-  weight to about 120 for the portable build.
+| Machine, build | One ML-DSA-44 check, in Schnorr checks | Worst-case block vs Schnorr's | Weight for equal worst case |
+| --- | --- | --- | --- |
+| M4, portable C | 1.85-1.91 | 0.92-0.95x | 93-96 |
+| M4, native | 0.76-0.79 | 0.38-0.39x | 38-40 |
+| Xeon, portable C | 1.92-2.22 | 0.96-1.11x | 96-111 |
+| Xeon, native AVX2 | 0.88-0.90 | 0.44-0.45x | 44-45 |
+
+* With the native backends, an ML-DSA-44 check is cheaper than a Schnorr
+  check on both machines, and a weight of 100 keeps the worst-case block
+  at **under half** of today's worst case: a margin of more than 2x.
+* With portable C, 100 is about break-even (slightly under on ARM, up to
+  11% over on the noisy x86 VM).
+* So the weight of 100 is safe if nodes use the native backends, and is
+  the right order of magnitude either way. Whether consensus code should
+  depend on assembly is a separate review question; mldsa-native's
+  AArch64 and x86-64 assembly is formally verified upstream, which helps.
+* All P2MR tests, including the spend vectors, pass with the native
+  backends on both machines; the full unit test binary passes on the M4.
 
 ## Caveats
 
 * Two machines, one of them a shared cloud VM. Dedicated x86 hardware
   would narrow the x86 range.
-* mldsa-native's native backends (AArch64, AVX2) would make ML-DSA
-  faster, which only lowers the ratio; the portable build is the
-  conservative case. Measuring the native backends is the next step.
+* The x86 native build needs AVX2 at compile time (`-mavx2 -mbmi2`); a
+  release build would need runtime CPU detection, as Bitcoin Core does for
+  SHA-256, with portable C as the fallback.
 * Repeating one key lets an implementation cache the unpacked public key;
   this one doesn't, so the measurement is the worst case for that too.
