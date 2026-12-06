@@ -21,6 +21,7 @@ Root) + ML-DSA prototype on Bitcoin Inquisition.
   public key, holding 1.91M BTC; 87% of those UTXOs hold under 1,000 sat.
 - `docs/BIN-draft-p2mr-mldsa.md`: draft binana entry for the prototype (not submitted).
 - `docs/size-limit-alternatives.md`: options for fitting ML-DSA into tapscript's 520-byte element limit.
+- `docs/worst-case-validation.md`: worst-case block validation time with ML-DSA-44 vs Schnorr (validation weight 100 keeps it below today's worst case).
 
 ## Setup
 
