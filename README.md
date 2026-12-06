@@ -19,7 +19,7 @@ Root) + ML-DSA prototype on Bitcoin Inquisition.
 
 - `results/exposed_utxos.txt`: mainnet scan at block 978,844. 54.9M of 162.0M UTXOs (33.9%) expose a
   public key, holding 1.91M BTC; 87% of those UTXOs hold under 1,000 sat.
-- `docs/BIN-draft-p2mr-mldsa.md`: draft binana entry for the prototype (not submitted).
+- `docs/BIN-draft-p2mr-mldsa.md`: draft binana entry for the prototype (sent to the binana maintainer as BIN-2026-0004; see gitlab.com/yahyasaqban/binana).
 - `docs/size-limit-alternatives.md`: options for fitting ML-DSA into tapscript's 520-byte element limit.
 - `docs/worst-case-validation.md`: worst-case block validation time with ML-DSA-44 vs Schnorr (validation weight 100 keeps it below today's worst case).
 
