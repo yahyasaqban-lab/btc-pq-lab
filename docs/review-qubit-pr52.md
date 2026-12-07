@@ -23,8 +23,8 @@ consistency fix; 4 to 6 should be fixed before the drafts are final.
 3. **Two different BIP-360 "0.13.0"s.** #52 labels its BIP-360 edit 0.13.0 but keeps
    depth-zero auto-success; #2388's 0.13.0 restores script execution at depth zero.
 4. **MerkleScript sets a weight of 50 for every MASS type** (line 209). By our measurements
-   that doubles the ML-DSA-44 worst case, and by estimate it multiplies the SLH-DSA worst
-   case many times over.
+   that doubles the ML-DSA-44 worst case, and allows 14-17× today's worst case with
+   SLH-DSA-128s and 9-10× with SLH-DSA-256s when RDPS is off.
 5. **MASS has encoding bugs**: hybrid type values collide with single types, the drafts
    disagree on how unknown types are handled, and signatures can be re-split, so the witness
    is malleable.
@@ -167,16 +167,26 @@ verification time sets the worst case.
   NEON or AVX2 assembly (`WITH_MLDSA_NATIVE=ON`); portable means the same library in C
   only. Apple M4 locally; Intel Xeon Platinum 8581C on a 2-vCPU GitLab runner. Ratios come
   from Schnorr and ML-DSA timed in the same binary.
-- **SLH-DSA-SHA2-128s at weight 50 (estimate, not yet measured in script):**
-  - Verification takes 0.22 ms on the M4 (liboqs), about 15× a Schnorr check.
-  - Copying the 520-byte chunks of one signature for another check costs a few dozen script
-    bytes, which the witness-size budget mostly pays for. So about 80,000 checks fit in a
-    block, which is roughly 17 s against today's 1.2 s, about **15×**.
-  - With RDPS active, each check must copy 247 pushes (about 740 bytes of `OP_PICK`). That
-    leaves about 5,400 checks per block, roughly today's worst case.
-  - Because Federalism lets RDPS be switched off independently, the 15× case is reachable.
-- **Suggestion:** set a weight per MASS type from measurements: 100 for ML-DSA-44, and SLH-DSA
-  and ML-DSA-87 measured. I can extend our worst-case benchmark to each type.
+- **The other MASS types (measured 2026-12-07; details in `docs/mass-weights.md`).**
+  Verification is measured next to Schnorr on both machines, using liboqs 0.16 for the types
+  the node doesn't implement. The block figures are derived, with the model checked against
+  script-level ML-DSA-44 runs to within 6%. Worst-case block vs today's, RDPS off:
+
+  | Type | Weight 50 | Weight 100 |
+  | --- | --- | --- |
+  | ML-DSA-87 (liboqs) | 1.2-1.3× (x86 AVX2), 4.5-4.6× (M4) | 0.6× (x86), 2.3× (M4) |
+  | SLH-DSA-SHA2-128s | **14-17×** | **7-9×** |
+  | SLH-DSA-SHA2-256s | **9-10×** | **9-10×** (limited by script bytes, not weight) |
+
+  - With RDPS on, every type stays under today's worst case (at most 0.91×), because copying
+    32-byte chunks costs so many script bytes. Federalism lets a node run the PQ suite with
+    RDPS off, so the weights have to hold without it.
+- **Suggestion:** set a weight per MASS type from measurements:
+  - 100 for ML-DSA-44;
+  - about 90-135 for ML-DSA-87, pending a native measurement;
+  - several hundred for SLH-DSA-128s (equal worst case at about 710-880);
+  - for SLH-DSA-256s, about 1,600-1,850, or a cap on checks per input. At any weight up to
+    179 its limit is script bytes, not weight.
 
 ## 5. MASS encoding (before final)
 
