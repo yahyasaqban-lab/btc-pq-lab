@@ -64,6 +64,12 @@ The draft says funds are at risk only in "narrow pre-signed, NUMS-locked, deep-l
 `OP_IF` constructions". As written, any wallet that keeps sending to P2WPKH after activation
 loses access to those funds.
 
+The choice of 32 is deliberate. Line 137: BIP 110's 256 bytes was "enough to keep typical
+cryptographic material", and 32 is "the size of a SHA-256 digest, a secp256k1 x-only public
+key, and the MerkleScript reconstruction chunk". That suits MASS keys and signatures, which are
+reconstructed from chunks. ECDSA signatures and keys are over 32 bytes and are not
+reconstructed, and line 137 does not address them.
+
 **The fix is not a general exemption for signatures and keys.** Those are the largest
 script arguments, so exempting them wholesale reopens what rule 2 is meant to close. Two
 honest options:
