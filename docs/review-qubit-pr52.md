@@ -175,10 +175,13 @@ verification time sets the worst case.
 ## 5. MASS encoding (before final)
 
 - **Hybrid type values collide with single types.**
-  - Values 0x00–0x06 are single algorithms; anything else is a bitfield over identifiers 0–6.
+  - Values 0x00–0x06 are single algorithms; anything else is a bitfield over identifiers 0–6
+    (line 82).
   - So the hybrids {0,1} = 0x03, {0,2} = 0x05 and {1,2} = 0x06 cannot be expressed: those
-    values already mean ML-DSA-44, SLH-DSA-128s and SLH-DSA-256s.
-  - Single-bit values also mean something else (0x04 is ML-DSA-87, not "identifier 2").
+    values already mean ML-DSA-44, SLH-DSA-128s and SLH-DSA-256s. These involve only the
+    canary and K-521; Schnorr + ML-DSA-44 (0x09) is unaffected.
+  - Single-bit values above 0x06 are second encodings: 0x08 (bit 3 alone) also means
+    ML-DSA-44 alone, and 0x10 (bit 4) ML-DSA-87.
   - A separate hybrid flag bit, or a list of types, would remove the ambiguity.
 - **Unknown types are handled two ways.**
   - MerkleScript: an unknown type "succeeds without checking a cryptographic signature", as a
@@ -187,13 +190,14 @@ verification time sets the worst case.
   - MASS, hybrid section: bits 7 and above are "invalid".
   - These need to agree. For later soft forks, succeed-and-discourage is the usual rule.
 - **Witness malleability from reconstruction.**
-  - Pushes are concatenated "until the length is reached; the last push may be shorter", so
-    any split is accepted, for example 31+1 instead of 32.
+  - Pushes are concatenated "until the length defined for the selected type is reached. The
+    last push may be shorter than the others" (MerkleScript line 166). Nothing fixes the
+    chunk size, so 16-byte chunks work as well as 32.
   - A relayer can therefore re-split a signature, changing the wtxid and the transaction
     weight.
   - Requiring every chunk but the last to be full, as in my prototype's `OP_CHECKSIG_MLDSA_CHUNKED`,
-    makes the encoding unique. That costs nothing: measured at +5 vB per ML-DSA spend
-    against whole elements.
+    makes the encoding unique, and the canonical split is also the smallest, so it adds no
+    bytes.
 - **Stack limit.** Under RDPS, with the 1-byte type prefix, an SLH-DSA-SHA2-256s signature
   is 932 pushes and its key 3, against a 1,000-element stack limit. Alone it fits. In a
   hybrid with Schnorr it still fits. In a hybrid with any post-quantum type it does not:
@@ -204,10 +208,14 @@ verification time sets the worst case.
 MerkleScript overloads `OP_CHECKSIGFROMSTACK` (0xcc) for MASS types, dispatching on the
 CompactSize type prefix (0x03 for ML-DSA-44). I've implemented the ML-DSA-44 case on my
 prototype, described in `docs/pq-csfs.md`. The prototype dispatches on key length; ported to
-#52 it would carry the 0x03 prefix, with the same rules. One recommendation for the MASS
+#52 it would carry the 0x03 prefix, with the same verification rule and context. The
+block-level worst case should be re-measured with #52's encoding. One recommendation for the MASS
 draft comes from it: give ML-DSA signatures a **FIPS 204 context string**, with distinct
 values for CHECKSIG and CSFS (I use `bitcoin/csfs` for CSFS). MASS fixes an empty context for
-SLH-DSA (line 146) but specifies none for ML-DSA (line 137). Without a distinct context, an ML-DSA signature over 32 bytes that happen to equal a
+SLH-DSA (line 146) but specifies none for ML-DSA (line 137), and libbitcoinpqc hard-codes
+the empty context for ML-DSA (`ml_dsa_44_sign` passes the prefix {0, 0}; commit 616eb29).
+MASS also does not say what message ML-DSA signs for CHECKSIG. Without a distinct context, and
+when the same key is used for both, an ML-DSA signature over 32 bytes that happen to equal a
 transaction's sighash would also authorize that transaction. The prototype tests that the two
 kinds of signature cannot be swapped. A second finding: ML-DSA hashes the whole message on every check. With
 4,000-byte messages, a worst-case CSFS block on portable C reaches 1.05× today's worst case

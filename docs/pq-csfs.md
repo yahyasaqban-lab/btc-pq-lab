@@ -22,7 +22,8 @@ that hook.
 
 `OP_CHECKSIG_MLDSA` and `OP_CHECKSIG_MLDSA_CHUNKED` below are this prototype's opcodes, not
 #52's. Ported to #52, the key and signature carry a `0x03` prefix. The verification rule,
-context string and measurements carry over unchanged.
+context string and per-check cost carry over unchanged; the block-level worst case should be
+re-measured with #52's encoding.
 
 ## Rules
 
@@ -82,16 +83,16 @@ functional test still pass.
 The benchmark uses one block-filling input, as in `p2mr_worst_case_block_validation`, but
 with `OP_3DUP OP_CHECKSIGFROMSTACK OP_VERIFY` repeated. ML-DSA hashes the whole message on
 every check, so the message length matters. Results are against today's Schnorr worst case
-(79,796 checks), timed in the same binary. Apple M4, three runs each. Native: `-O2`,
+(79,796 checks), timed in the same binary. Apple M4, at least three runs each. Native: `-O2`,
 `WITH_MLDSA_NATIVE=ON`, mldsa-native v2.1.0 with NEON assembly. Portable: `-O2`,
 `WITH_MLDSA_NATIVE=OFF`. Weight 100 per ML-DSA check. Messages over 520 bytes are possible
 only because this prototype's leaf `0xc2` allows 4,000-byte elements.
 
 | Message | Checks per block | Native (NEON) per check | Native vs today's | Portable C per check | Portable vs today's |
 | --- | --- | --- | --- | --- | --- |
-| 32 bytes | 39,900 | 11.5 µs | 0.39× | 27.8–29.9 µs | 0.91–0.97× |
-| 1,000 bytes | 39,900 | 12.5 µs | 0.42–0.43× | 28.8–31.0 µs | 0.94–0.95× |
-| 4,000 bytes (leaf maximum) | 39,900 | 15.5 µs | 0.52–0.53× | 32.0–34.3 µs | **1.05×** |
+| 32 bytes | 39,900 | 11.4–11.6 µs | 0.38–0.39× | 27.8–29.9 µs | 0.91–0.97× |
+| 1,000 bytes | 39,900 | 12.5–13.5 µs | 0.41–0.45× | 28.8–31.0 µs | 0.94–0.95× |
+| 4,000 bytes (leaf maximum) | 39,900 | 15.4–15.6 µs | 0.51–0.53× | 32.0–34.3 µs | **1.05×** |
 | Schnorr `OP_CHECKSIG` (today) | 79,796 | 14.7–16.4 µs | 1.00× | | |
 
 With native code there is wide margin at every message length. With portable C, long
