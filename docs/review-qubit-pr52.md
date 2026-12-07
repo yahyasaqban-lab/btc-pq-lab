@@ -224,10 +224,12 @@ MASS also does not say what message ML-DSA signs for CHECKSIG. Without a distinc
 when the same key is used for both, an ML-DSA signature over 32 bytes that happen to equal a
 transaction's sighash would also authorize that transaction. The prototype tests that the two
 kinds of signature cannot be swapped. A second finding: ML-DSA hashes the whole message on every check. With
-4,000-byte messages, a worst-case CSFS block on portable C reaches 1.05× today's worst case
-(measured on the M4). In #52 the inherited 520-byte element limit already bounds the
-message (32 bytes under RDPS), and that bound matters: up to 520 bytes the portable cost
-stays at or below 0.95× at weight 100. At #52's weight of 50 it would be about twice that.
+4,000-byte messages, a worst-case CSFS block on portable C reaches 1.05× today's worst case on
+the M4 and 1.24–1.27× on the x86 Xeon. In #52 the inherited 520-byte element limit already
+bounds the message (32 bytes under RDPS), which removes most of the length effect. Even with
+short messages, though, portable C on x86 is 1.08–1.10× at weight 100, the same as
+CHECKSIG, so weight 100 is break-even only with native code or on the M4. At #52's weight of
+50 it would be about twice that.
 
 ## Where I can help
 

@@ -95,24 +95,49 @@ only because this prototype's leaf `0xc2` allows 4,000-byte elements.
 | 4,000 bytes (leaf maximum) | 39,900 | 15.4–15.6 µs | 0.51–0.53× | 32.0–34.3 µs | **1.05×** |
 | Schnorr `OP_CHECKSIG` (today) | 79,796 | 14.7–16.4 µs | 1.00× | | |
 
-With native code there is wide margin at every message length. With portable C, long
-messages take the worst case slightly above today's (1.05× on the M4). The x86 Xeon was
-already 0.96–1.11× for `OP_CHECKSIG_MLDSA` with portable C, so it would likely be worse there;
-x86 has not been measured for CSFS yet. In this prototype, either of two fixes restores the
-margin:
+**x86-64** (Intel Xeon Platinum 8581C, 2-vCPU GitLab shared runner, Release builds, GitLab
+pipeline #8 on branch `p2mr-pq-csfs`, 2026-12-07, three runs each). Native means
+mldsa-native's AVX2 backend; portable means a separate build with `WITH_MLDSA_NATIVE=OFF`.
 
-- cap the CSFS message at 520 bytes, which keeps portable C at or below 0.95× (measured at
-  32 and 1,000 bytes);
-- charge weight for message length, for example 1 unit per 64 bytes.
+| Message | Native (AVX2) per check | Native vs today's | Portable C per check | Portable vs today's |
+| --- | --- | --- | --- | --- |
+| 32 bytes | 33.8–34.0 µs | 0.44–0.45× | 82.4–82.7 µs | **1.08–1.10×** |
+| 1,000 bytes | 36.7–36.9 µs | 0.47–0.49× | 85.6–85.8 µs | **1.12–1.13×** |
+| 4,000 bytes (leaf maximum) | 45.9–46.0 µs | 0.59–0.61× | 95.5–95.6 µs | **1.24–1.27×** |
+| Schnorr `OP_CHECKSIG` (today) | 37.8–38.7 µs | 1.00× | 37.7–38.4 µs | 1.00× |
+
+In the same pipeline, the existing `OP_CHECKSIG_MLDSA` benchmark gave 0.44–0.45× (native)
+and 1.07–1.10× (portable-only build), in line with earlier x86 runs.
+
+**Reading the results.**
+
+- With native code there is a wide margin at every message length on both machines: at most
+  0.61× today's worst case.
+- With portable C on x86, PQ_CSFS is above today's worst case at every message length, by
+  8–10% at 32 bytes and 24–27% at 4,000 bytes. The 32-byte figure is the plain cost of an
+  ML-DSA check on that build, the same as `OP_CHECKSIG_MLDSA`; longer messages add the
+  hashing cost on top.
+- With portable C on the M4, it stays at or below 0.97× up to 1,000 bytes and reaches 1.05×
+  at 4,000.
+
+So capping the message at 520 bytes removes the length effect but does not bring portable C
+on x86 under 1.0×; that needs a higher weight, or native code. For equal worst case on x86
+portable, the weight per check would be about 110 for short messages and about 125 for
+4,000-byte messages. Options:
+
+- weight about 110 per ML-DSA-44 check, with messages capped at 520 bytes;
+- or 100 per check plus a charge for message length, for example 1 unit per 64 bytes;
+- or require the native backends. They select themselves at runtime on AVX2 and NEON
+  machines, so portable C would run only on old x86 CPUs without AVX2.
 
 In #52, the inherited 520-byte element limit already bounds the message (32 bytes under
-RDPS), so the first fix is built in. At #52's weight of 50, these per-check costs would give
-about twice the worst-case figures above.
+RDPS). At #52's weight of 50, these per-check costs would give about twice the worst-case
+figures above: up to about 2.2× on x86 portable C even for short messages.
 
 ## Open questions
 
 1. The exact context string, and whether libbitcoinpqc and MASS adopt one.
-2. Capping the message at 520 bytes or charging weight for its length; with portable C, 4,000-byte messages reach 1.05× today's worst case.
+2. Weight and message length: with portable C, x86 reaches 1.08–1.10× at 32 bytes and 1.24–1.27× at 4,000 bytes; the M4 reaches 1.05× at 4,000 bytes. A weight of about 110, a per-byte message charge, or relying on the native backends.
 3. Whether to support chunked keys and signatures under leaf `0xc0`, as
    `OP_CHECKSIG_MLDSA_CHUNKED` does.
 4. Porting to #52's CompactSize type prefix (`0x03`), which MerkleScript requires.
