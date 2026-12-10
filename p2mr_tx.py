@@ -1,137 +1,100 @@
-"""Toy BIP-360 spend as a real, serialized segwit transaction.
+"""BIP-360 (0.13.0) P2MR spend as a real, serialized segwit transaction.
 
-Builds on p2mr_toy.py, but now:
-- the sighash follows BIP-341 for a script-path spend (SIGHASH_DEFAULT,
-  ext_flag = 1, tapleaf hash, key_version 0, no OP_CODESEPARATOR);
-- the transaction is serialized byte-for-byte as BIP-144 segwit, so txid,
-  wtxid, weight and vsize are measured, not modelled.
+Builds on btc_pq and measures real serialized sizes, weights, and vbytes for:
+- Single-leaf ML-DSA-44 (depth 0, BIP-360 0.13.0, Option A leaf 0xc2)
+- 2-leaf ML-DSA-44 + SLH-DSA-128s backup tree (depth 1, Option A leaf 0xc2)
+- Single-leaf Option B chunked ML-DSA-44 (OP_CHECKSIG_MLDSA_CHUNKED, leaf 0xc0)
 
-Still a teaching model: the post-quantum opcodes are placeholders and no
-node will accept this transaction.
+Uses the full BIP-341/342 script-path sighash with key_version = 2 for ML-DSA-44
+and verifies ML-DSA spends with btc_pq.interpreter.verify_p2mr_spend.
 """
 
-import hashlib
-import struct
-from dataclasses import dataclass, field
+import oqs
 
-from p2mr_toy import (branch_hash, compact_size, leaf_hash, make_leaf,
-                      segwit_address, tagged_hash, verify, LEAF_VERSION,
-                      OP_CHECKSIG_MLDSA, OP_CHECKSIG_SLHDSA)
+from btc_pq import KEY_VERSION_MLDSA, LEAF_PQ, LEAF_TAPSCRIPT, MLDSA44_ALG, OP_CHECKSIG_MLDSA
+from btc_pq.interpreter import verify_p2mr_spend
+from btc_pq.p2mr import (
+    branch_hash,
+    control_block,
+    leaf_hash,
+    mldsa_chunked_script,
+    mldsa_chunked_witness,
+    p2mr_script_pubkey,
+    push_data,
+    segwit_address,
+    sha256,
+)
+from btc_pq.tx import (
+    SIGHASH_ALL,
+    SIGHASH_ANYONECANPAY,
+    SIGHASH_DEFAULT,
+    SIGHASH_NONE,
+    SIGHASH_SINGLE,
+    Tx,
+    TxIn,
+    TxOut,
+    bip341_script_sighash,
+    dsha256,
+    ser_script,
+)
+from p2mr_toy import OP_CHECKSIG_SLHDSA, make_leaf, verify
 
-SIGHASH_DEFAULT = 0x00
-SIGHASH_ALL = 0x01
-
-
-def sha256(b: bytes) -> bytes:
-    return hashlib.sha256(b).digest()
-
-
-def dsha256(b: bytes) -> bytes:
-    return sha256(sha256(b))
-
-
-def ser_script(s: bytes) -> bytes:
-    return compact_size(len(s)) + s
-
-
-@dataclass
-class TxIn:
-    txid: bytes          # internal byte order
-    vout: int
-    sequence: int = 0xFFFFFFFD
-    witness: list = field(default_factory=list)
-
-    def outpoint(self) -> bytes:
-        return self.txid + struct.pack("<I", self.vout)
-
-
-@dataclass
-class TxOut:
-    value: int
-    script_pubkey: bytes
-
-    def ser(self) -> bytes:
-        return struct.pack("<q", self.value) + ser_script(self.script_pubkey)
-
-
-@dataclass
-class Tx:
-    vin: list
-    vout: list
-    version: int = 2
-    locktime: int = 0
-
-    def ser(self, with_witness: bool = True) -> bytes:
-        out = struct.pack("<i", self.version)
-        wit = with_witness and any(i.witness for i in self.vin)
-        if wit:
-            out += b"\x00\x01"
-        out += compact_size(len(self.vin))
-        for i in self.vin:
-            out += i.outpoint() + b"\x00" + struct.pack("<I", i.sequence)  # empty scriptSig
-        out += compact_size(len(self.vout)) + b"".join(o.ser() for o in self.vout)
-        if wit:
-            for i in self.vin:
-                out += compact_size(len(i.witness)) + b"".join(ser_script(w) for w in i.witness)
-        return out + struct.pack("<I", self.locktime)
-
-    def txid(self) -> str:
-        return dsha256(self.ser(False))[::-1].hex()
-
-    def wtxid(self) -> str:
-        return dsha256(self.ser(True))[::-1].hex()
-
-    def weight(self) -> int:
-        return len(self.ser(False)) * 3 + len(self.ser(True))
-
-    def vsize(self) -> int:
-        return (self.weight() + 3) // 4
+__all__ = [
+    "SIGHASH_ALL",
+    "SIGHASH_ANYONECANPAY",
+    "SIGHASH_DEFAULT",
+    "SIGHASH_NONE",
+    "SIGHASH_SINGLE",
+    "Tx",
+    "TxIn",
+    "TxOut",
+    "bip341_script_sighash",
+    "dsha256",
+    "ser_script",
+    "sha256",
+    "verify_tx",
+]
 
 
-def bip341_script_sighash(tx: Tx, idx: int, spent: list, tapleaf: bytes, key_version: int = 0,
-                          hash_type: int = SIGHASH_DEFAULT) -> bytes:
-    """BIP-341/342 signature message, script path (ext_flag = 1).
-
-    Only SIGHASH_DEFAULT and SIGHASH_ALL, which commit to the same data."""
-    assert hash_type in (SIGHASH_DEFAULT, SIGHASH_ALL)
-    m = bytes([hash_type])
-    m += struct.pack("<i", tx.version) + struct.pack("<I", tx.locktime)
-    m += sha256(b"".join(i.outpoint() for i in tx.vin))
-    m += sha256(b"".join(struct.pack("<q", o.value) for o in spent))
-    m += sha256(b"".join(ser_script(o.script_pubkey) for o in spent))
-    m += sha256(b"".join(struct.pack("<I", i.sequence) for i in tx.vin))
-    m += sha256(b"".join(o.ser() for o in tx.vout))
-    m += bytes([1 * 2 + 0])                       # spend_type: ext_flag 1, no annex
-    m += struct.pack("<I", idx)
-    m += tapleaf + bytes([key_version]) + struct.pack("<I", 0xFFFFFFFF)  # key_version, codesep_pos
-    return tagged_hash("TapSighash", b"\x00" + m)  # epoch 0
+def verify_tx(spk: bytes, tx: Tx, spent: list[TxOut]) -> bool:
+    """Verify a P2MR spend (via consensus interpreter for ML-DSA, toy verify for SLH-DSA)."""
+    sig, script, control = tx.vin[0].witness[0], tx.vin[0].witness[-2], tx.vin[0].witness[-1]
+    if script and script[-1] == OP_CHECKSIG_SLHDSA:
+        lh = leaf_hash(control[0] & 0xFE, script)
+        msg = bip341_script_sighash(tx, 0, spent, lh, key_version=KEY_VERSION_MLDSA)
+        return verify(spk, [sig, script, control], msg, sighash_fn=lambda *_: msg)
+    return verify_p2mr_spend(tx, 0, spent) == "OK"
 
 
 def main() -> None:
-    leaves = [make_leaf("ML-DSA-44", OP_CHECKSIG_MLDSA),
-              make_leaf("SLH_DSA_PURE_SHA2_128S", OP_CHECKSIG_SLHDSA)]
-    root = branch_hash(leaf_hash(leaves[0]["script"]), leaf_hash(leaves[1]["script"]))
-    spk = bytes([0x52, 32]) + root
-    print("P2MR address (signet):", segwit_address("tb", 2, root))
+    leaves = [
+        make_leaf(MLDSA44_ALG, OP_CHECKSIG_MLDSA),
+        make_leaf("SLH_DSA_PURE_SHA2_128S", OP_CHECKSIG_SLHDSA),
+    ]
+    lh0 = leaf_hash(LEAF_PQ, leaves[0]["script"])
+    lh1 = leaf_hash(LEAF_PQ, leaves[1]["script"])
+    root = branch_hash(lh0, lh1)
+    spk = p2mr_script_pubkey(root)
+    print("P2MR 2-leaf address (signet):", segwit_address("tb", 2, root))
 
-    # The coin being spent: 100,000 sat sitting in the P2MR output
     funding = TxOut(100_000, spk)
     prev_txid = sha256(b"toy funding transaction")
+    payee_spk = bytes([0x51, 32]) + sha256(b"recipient")
 
     for use, leaf in enumerate(leaves):
-        tx = Tx(vin=[TxIn(prev_txid, 0)],
-                vout=[TxOut(60_000, bytes([0x51, 32]) + sha256(b"recipient")),   # P2TR payee
-                      TxOut(30_000, spk)])                                       # change back to P2MR
-        tapleaf = leaf_hash(leaf["script"])
-        msg = bip341_script_sighash(tx, 0, [funding], tapleaf)
+        tx = Tx(
+            vin=[TxIn(prev_txid, 0)],
+            vout=[TxOut(60_000, payee_spk), TxOut(30_000, spk)],
+        )
+        tapleaf = lh0 if use == 0 else lh1
+        sibling = lh1 if use == 0 else lh0
+        msg = bip341_script_sighash(tx, 0, [funding], tapleaf, key_version=KEY_VERSION_MLDSA)
         sig = leaf["signer"].sign(msg)
-        sibling = leaf_hash(leaves[1 - use]["script"])
-        tx.vin[0].witness = [sig, leaf["script"], bytes([LEAF_VERSION]) + sibling]
+        tx.vin[0].witness = [sig, leaf["script"], control_block(LEAF_PQ, [sibling])]
 
-        # Node-side check, now over the real BIP-341 message
         ok = verify_tx(spk, tx, [funding])
         fee = funding.value - sum(o.value for o in tx.vout)
-        print(f"\nSpend via {leaf['alg']}")
+        print(f"\n2-leaf spend via {leaf['alg']} (leaf 0xc2)")
         print(f"  txid   {tx.txid()}")
         print(f"  size   {len(tx.ser())} B, weight {tx.weight()} WU, vsize {tx.vsize()} vB")
         print(f"  fee    {fee} sat = {fee / tx.vsize():.1f} sat/vB")
@@ -140,16 +103,34 @@ def main() -> None:
             hexed = tx.ser().hex()
             print(f"  raw    {hexed[:96]}... ({len(hexed) // 2} bytes)")
 
+    # Single-leaf (depth 0, BIP-360 0.13.0): Option A (leaf 0xc2) vs Option B (leaf 0xc0 chunked)
+    with oqs.Signature(MLDSA44_ALG) as signer:
+        pk = signer.generate_keypair()
+        opt_a_script = push_data(pk) + bytes([OP_CHECKSIG_MLDSA])
+        opt_a_lh = leaf_hash(LEAF_PQ, opt_a_script)
+        opt_a_spk = p2mr_script_pubkey(opt_a_lh)
+        opt_a_fund = TxOut(100_000, opt_a_spk)
+        tx_a = Tx(vin=[TxIn(prev_txid, 0)], vout=[TxOut(90_000, payee_spk)])
+        sig_a = signer.sign(bip341_script_sighash(tx_a, 0, [opt_a_fund], opt_a_lh, KEY_VERSION_MLDSA))
+        tx_a.vin[0].witness = [sig_a, opt_a_script, control_block(LEAF_PQ)]
+
+        opt_b_script = mldsa_chunked_script(pk)
+        opt_b_lh = leaf_hash(LEAF_TAPSCRIPT, opt_b_script)
+        opt_b_spk = p2mr_script_pubkey(opt_b_lh)
+        opt_b_fund = TxOut(100_000, opt_b_spk)
+        tx_b = Tx(vin=[TxIn(prev_txid, 0)], vout=[TxOut(90_000, payee_spk)])
+        sig_b = signer.sign(bip341_script_sighash(tx_b, 0, [opt_b_fund], opt_b_lh, KEY_VERSION_MLDSA))
+        tx_b.vin[0].witness = [*mldsa_chunked_witness(sig_b), opt_b_script, control_block(LEAF_TAPSCRIPT)]
+
+    print(f"\n1-in/1-out depth-0 Option A (leaf 0xc2):        "
+          f"vsize {tx_a.vsize()} vB, weight {tx_a.weight()} WU -> {verify_p2mr_spend(tx_a, 0, [opt_a_fund])}")
+    print(f"1-in/1-out depth-0 Option B (leaf 0xc0 chunked):"
+          f" vsize {tx_b.vsize()} vB, weight {tx_b.weight()} WU -> {verify_p2mr_spend(tx_b, 0, [opt_b_fund])}"
+          f" (+{tx_b.vsize() - tx_a.vsize()} vB)")
+
     # Changing any output after signing must break the signature
-    tx.vout[0].value -= 1
-    print("\nOutput amount changed after signing -> valid:", verify_tx(spk, tx, [funding]))
-
-
-def verify_tx(spk: bytes, tx: Tx, spent: list) -> bool:
-    sig, script, control = tx.vin[0].witness
-    msg = bip341_script_sighash(tx, 0, spent, leaf_hash(script))
-    # reuse p2mr_toy.verify's Merkle + signature check by handing it the message hook
-    return verify(spk, [sig, script, control], msg, sighash_fn=lambda *_: msg)
+    tx_a.vout[0].value -= 1
+    print("\nOutput amount changed after signing ->", verify_p2mr_spend(tx_a, 0, [opt_a_fund]))
 
 
 if __name__ == "__main__":

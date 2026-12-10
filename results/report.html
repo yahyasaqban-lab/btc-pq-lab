@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>btc-pq-lab — Post-Quantum Bitcoin Measurements</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 2rem 1.25rem 4rem;
+    background: #0b1120; color: #e2e8f0;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+  }
+  main { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 0.25rem; color: #f8fafc; }
+  h2 { font-size: 1.25rem; margin: 2.25rem 0 0.75rem; color: #f1f5f9; border-bottom: 1px solid #1e293b; padding-bottom: 0.4rem; }
+  p.sub { color: #94a3b8; margin-top: 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+  .card { background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 1rem 1.15rem; }
+  .card .k { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
+  .card .v { font-size: 1.55rem; font-weight: 700; color: #38bdf8; margin: 0.2rem 0; }
+  .card .d { font-size: 0.85rem; color: #cbd5e1; }
+  .panel { background: #111827; border: 1px solid #1e293b; border-radius: 10px; padding: 1.25rem; margin: 1rem 0; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: right; padding: 0.55rem 0.7rem; border-bottom: 1px solid #1e293b; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #94a3b8; font-weight: 600; }
+  .note { font-size: 0.84rem; color: #94a3b8; margin-top: 0.6rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>btc-pq-lab: Post-Quantum Bitcoin Measurements</h1>
+  <p class="sub">BIP-360 (P2MR 0.13.0) + ML-DSA-44 benchmarks, worst-case block validation, and mainnet UTXO exposure (block 978,844).</p>
+
+  <div class="cards">
+    <div class="card">
+      <div class="k">ML-DSA-44 1-in / 2-out</div>
+      <div class="v">1,074 vB</div>
+      <div class="d">7.0&times; Taproot Schnorr (154 vB); 931 tx/block</div>
+    </div>
+    <div class="card">
+      <div class="k">Worst-case block (w=100)</div>
+      <div class="v">0.39&ndash;0.45&times;</div>
+      <div class="d">Below today's Schnorr worst case with NEON/AVX2</div>
+    </div>
+    <div class="card">
+      <div class="k">Exposed UTXOs (block 978,844)</div>
+      <div class="v">54.9M / 1.91M BTC</div>
+      <div class="d">87% hold &lt;1k sat; 1.70M BTC sit in 34k early P2PK outputs</div>
+    </div>
+    <div class="card">
+      <div class="k">Option B Chunking Cost</div>
+      <div class="v">+5 vB (+0.5%)</div>
+      <div class="d">Keeps tapscript's 520-byte element limit intact</div>
+    </div>
+  </div>
+
+  <h2>1. Transaction Size &amp; Block Throughput (1-in / 2-out P2MR)</h2>
+  <div class="panel">
+    <svg viewBox="0 0 780 350" width="100%" role="img" style="max-width:780px;font-family:ui-sans-serif,system-ui,sans-serif">
+<text x="150" y="40.3" text-anchor="end" font-size="12" fill="#e2e8f0">Schnorr (today)</text>
+<rect x="160" y="24" width="10.1" height="24" rx="4" fill="#64748b"/>
+<text x="178.1" y="40.3" font-size="12" fill="#cbd5e1" font-weight="500">154 vB (6,493 tx/blk)</text>
+<text x="150" y="74.3" text-anchor="end" font-size="12" fill="#e2e8f0">Falcon-512</text>
+<rect x="160" y="58" width="34.8" height="24" rx="4" fill="#14b8a6"/>
+<text x="202.8" y="74.3" font-size="12" fill="#cbd5e1" font-weight="500">529 vB (1,890 tx/blk)</text>
+<text x="150" y="108.3" text-anchor="end" font-size="12" fill="#e2e8f0">Falcon-1024</text>
+<rect x="160" y="92" width="59.6" height="24" rx="4" fill="#14b8a6"/>
+<text x="227.6" y="108.3" font-size="12" fill="#cbd5e1" font-weight="500">907 vB (1,102 tx/blk)</text>
+<text x="150" y="142.3" text-anchor="end" font-size="12" fill="#e2e8f0">ML-DSA-44</text>
+<rect x="160" y="126" width="70.6" height="24" rx="4" fill="#38bdf8"/>
+<text x="238.6" y="142.3" font-size="12" fill="#cbd5e1" font-weight="500">1,074 vB (931 tx/blk)</text>
+<text x="150" y="176.3" text-anchor="end" font-size="12" fill="#e2e8f0">ML-DSA-65</text>
+<rect x="160" y="160" width="95.7" height="24" rx="4" fill="#6366f1"/>
+<text x="263.7" y="176.3" font-size="12" fill="#cbd5e1" font-weight="500">1,456 vB (686 tx/blk)</text>
+<text x="150" y="210.3" text-anchor="end" font-size="12" fill="#e2e8f0">ML-DSA-87</text>
+<rect x="160" y="194" width="127.9" height="24" rx="4" fill="#6366f1"/>
+<text x="295.9" y="210.3" font-size="12" fill="#cbd5e1" font-weight="500">1,946 vB (514 tx/blk)</text>
+<text x="150" y="244.3" text-anchor="end" font-size="12" fill="#e2e8f0">SLH-DSA-128S</text>
+<rect x="160" y="228" width="138.9" height="24" rx="4" fill="#f59e0b"/>
+<text x="306.9" y="244.3" font-size="12" fill="#cbd5e1" font-weight="500">2,112 vB (473 tx/blk)</text>
+<text x="150" y="278.3" text-anchor="end" font-size="12" fill="#e2e8f0">SLH-DSA-128F</text>
+<rect x="160" y="262" width="290.6" height="24" rx="4" fill="#f59e0b"/>
+<text x="458.6" y="278.3" font-size="12" fill="#cbd5e1" font-weight="500">4,420 vB (226 tx/blk)</text>
+<text x="150" y="312.3" text-anchor="end" font-size="12" fill="#e2e8f0">SLH-DSA-256S</text>
+<rect x="160" y="296" width="500.0" height="24" rx="4" fill="#f59e0b"/>
+<text x="668.0" y="312.3" font-size="12" fill="#cbd5e1" font-weight="500">7,604 vB (131 tx/blk)</text>
+</svg>
+    <p class="note">Merkle depth 0 (BIP-360 0.13.0 single-leaf) using today's 4&times; witness discount and no signature aggregation. Option B (<code>OP_CHECKSIG_MLDSA_CHUNKED</code>) adds 21 witness bytes (+5 vB).</p>
+  </div>
+
+  <h2>2. Worst-Case Block Validation vs. Today's Schnorr Baseline (Log Scale)</h2>
+  <div class="panel">
+    <svg viewBox="0 0 780 350" width="100%" role="img" style="max-width:780px;font-family:ui-sans-serif,system-ui,sans-serif">
+<line x1="449.8" y1="16" x2="449.8" y2="330" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="449.8" y="12" text-anchor="middle" font-size="11" fill="#ef4444" font-weight="600">1.0× Schnorr baseline</text>
+<text x="280" y="40.3" text-anchor="end" font-size="12" fill="#e2e8f0">Schnorr OP_CHECKSIG (baseline, w=50)</text>
+<rect x="290" y="24" width="159.8" height="24" rx="4" fill="#64748b"/>
+<text x="457.8" y="40.3" font-size="12" fill="#cbd5e1" font-weight="500">1.00× Xeon (M4: 1.00×)</text>
+<text x="280" y="74.3" text-anchor="end" font-size="12" fill="#e2e8f0">ML-DSA-44 native (w=100)</text>
+<rect x="290" y="58" width="104.4" height="24" rx="4" fill="#059669"/>
+<text x="402.4" y="74.3" font-size="12" fill="#cbd5e1" font-weight="500">0.45× Xeon (M4: 0.39×)</text>
+<text x="280" y="108.3" text-anchor="end" font-size="12" fill="#e2e8f0">ML-DSA-44 portable C (w=100)</text>
+<rect x="290" y="92" width="164.5" height="24" rx="4" fill="#d97706"/>
+<text x="462.5" y="108.3" font-size="12" fill="#cbd5e1" font-weight="500">1.07× Xeon (M4: 0.95×)</text>
+<text x="280" y="142.3" text-anchor="end" font-size="12" fill="#e2e8f0">PQ_CSFS ML-DSA-44 native 4kB (w=100)</text>
+<rect x="290" y="126" width="125.5" height="24" rx="4" fill="#10b981"/>
+<text x="423.5" y="142.3" font-size="12" fill="#cbd5e1" font-weight="500">0.61× Xeon (M4: 0.53×)</text>
+<text x="280" y="176.3" text-anchor="end" font-size="12" fill="#e2e8f0">PQ_CSFS ML-DSA-44 portable 4kB (w=100)</text>
+<rect x="290" y="160" width="176.3" height="24" rx="4" fill="#ea580c"/>
+<text x="474.3" y="176.3" font-size="12" fill="#cbd5e1" font-weight="500">1.27× Xeon (M4: 1.05×)</text>
+<text x="280" y="210.3" text-anchor="end" font-size="12" fill="#e2e8f0">MASS ML-DSA-87 liboqs (w=50, RDPS off)</text>
+<rect x="290" y="194" width="175.8" height="24" rx="4" fill="#dc2626"/>
+<text x="473.8" y="210.3" font-size="12" fill="#cbd5e1" font-weight="500">1.26× Xeon (M4: 4.61×)</text>
+<text x="280" y="244.3" text-anchor="end" font-size="12" fill="#e2e8f0">SHRINCS stateless ground (w=50, port. SHA256)</text>
+<rect x="290" y="228" width="341.4" height="24" rx="4" fill="#b91c1c"/>
+<text x="639.4" y="244.3" font-size="12" fill="#cbd5e1" font-weight="500">13.70× Xeon (M4: 13.70×)</text>
+<text x="280" y="278.3" text-anchor="end" font-size="12" fill="#e2e8f0">SHRINCS cost=sig_len (port. SHA256)</text>
+<rect x="290" y="262" width="28.1" height="24" rx="4" fill="#0284c7"/>
+<text x="326.1" y="278.3" font-size="12" fill="#cbd5e1" font-weight="500">0.15× Xeon (M4: 0.15×)</text>
+<text x="280" y="312.3" text-anchor="end" font-size="12" fill="#e2e8f0">MASS SLH-DSA-128s liboqs (w=50, RDPS off)</text>
+<rect x="290" y="296" width="348.6" height="24" rx="4" fill="#991b1b"/>
+<text x="646.6" y="312.3" font-size="12" fill="#cbd5e1" font-weight="500">15.20× Xeon (M4: 17.30×)</text>
+</svg>
+    <p class="note">Single block-filling input (~3.99 MB witness, single-threaded). Sources: <code>docs/worst-case-validation.md</code>, <code>docs/pq-csfs.md</code>, <code>docs/mass-weights.md</code>, and <code>docs/shrincs-cost.md</code>. Values &le; 1.0&times; stay at or below today's worst-case block.</p>
+  </div>
+
+  <h2>3. Exposed UTXOs by Value Bucket (Mainnet Block 978,844)</h2>
+  <div class="panel">
+    <p style="margin-top:0;font-weight:600;color:#cbd5e1">UTXO count per value bucket (orange = uneconomical dust at 10 sat/vB)</p>
+    <svg viewBox="0 0 780 282" width="100%" role="img" style="max-width:780px;font-family:ui-sans-serif,system-ui,sans-serif">
+<text x="100" y="40.3" text-anchor="end" font-size="12" fill="#e2e8f0">&lt;1k sat</text>
+<rect x="110" y="24" width="550.0" height="24" rx="4" fill="#f97316"/>
+<text x="668.0" y="40.3" font-size="12" fill="#cbd5e1" font-weight="500">47.82M UTXOs (240 BTC)</text>
+<text x="100" y="74.3" text-anchor="end" font-size="12" fill="#e2e8f0">1k-10k</text>
+<rect x="110" y="58" width="48.3" height="24" rx="4" fill="#38bdf8"/>
+<text x="166.3" y="74.3" font-size="12" fill="#cbd5e1" font-weight="500">4.20M UTXOs (141 BTC)</text>
+<text x="100" y="108.3" text-anchor="end" font-size="12" fill="#e2e8f0">10k-100k</text>
+<rect x="110" y="92" width="23.5" height="24" rx="4" fill="#38bdf8"/>
+<text x="141.5" y="108.3" font-size="12" fill="#cbd5e1" font-weight="500">2.04M UTXOs (492 BTC)</text>
+<text x="100" y="142.3" text-anchor="end" font-size="12" fill="#e2e8f0">100k-1M</text>
+<rect x="110" y="126" width="6.1" height="24" rx="4" fill="#38bdf8"/>
+<text x="124.1" y="142.3" font-size="12" fill="#cbd5e1" font-weight="500">0.53M UTXOs (1,675 BTC)</text>
+<text x="100" y="176.3" text-anchor="end" font-size="12" fill="#e2e8f0">1M-1 BTC</text>
+<rect x="110" y="160" width="3.1" height="24" rx="4" fill="#38bdf8"/>
+<text x="121.1" y="176.3" font-size="12" fill="#cbd5e1" font-weight="500">0.27M UTXOs (26,135 BTC)</text>
+<text x="100" y="210.3" text-anchor="end" font-size="12" fill="#e2e8f0">1-100 BTC</text>
+<rect x="110" y="194" width="3.0" height="24" rx="4" fill="#38bdf8"/>
+<text x="121.0" y="210.3" font-size="12" fill="#cbd5e1" font-weight="500">0.05M UTXOs (1,797,382 BTC)</text>
+<text x="100" y="244.3" text-anchor="end" font-size="12" fill="#e2e8f0">&gt;=100 BTC</text>
+<rect x="110" y="228" width="3.0" height="24" rx="4" fill="#38bdf8"/>
+<text x="121.0" y="244.3" font-size="12" fill="#cbd5e1" font-weight="500">0.00M UTXOs (81,176 BTC)</text>
+</svg>
+    <p style="margin:1.25rem 0 0.4rem;font-weight:600;color:#cbd5e1">Exposed BTC per value bucket (red = 1.70M BTC in early 1&ndash;100 BTC P2PK outputs)</p>
+    <svg viewBox="0 0 780 282" width="100%" role="img" style="max-width:780px;font-family:ui-sans-serif,system-ui,sans-serif">
+<text x="100" y="40.3" text-anchor="end" font-size="12" fill="#e2e8f0">&lt;1k sat</text>
+<rect x="110" y="24" width="3.0" height="24" rx="4" fill="#a855f7"/>
+<text x="121.0" y="40.3" font-size="12" fill="#cbd5e1" font-weight="500">240 BTC (47,820,112 UTXOs)</text>
+<text x="100" y="74.3" text-anchor="end" font-size="12" fill="#e2e8f0">1k-10k</text>
+<rect x="110" y="58" width="3.0" height="24" rx="4" fill="#a855f7"/>
+<text x="121.0" y="74.3" font-size="12" fill="#cbd5e1" font-weight="500">141 BTC (4,202,290 UTXOs)</text>
+<text x="100" y="108.3" text-anchor="end" font-size="12" fill="#e2e8f0">10k-100k</text>
+<rect x="110" y="92" width="3.0" height="24" rx="4" fill="#a855f7"/>
+<text x="121.0" y="108.3" font-size="12" fill="#cbd5e1" font-weight="500">492 BTC (2,042,911 UTXOs)</text>
+<text x="100" y="142.3" text-anchor="end" font-size="12" fill="#e2e8f0">100k-1M</text>
+<rect x="110" y="126" width="3.0" height="24" rx="4" fill="#a855f7"/>
+<text x="121.0" y="142.3" font-size="12" fill="#cbd5e1" font-weight="500">1,675 BTC (527,472 UTXOs)</text>
+<text x="100" y="176.3" text-anchor="end" font-size="12" fill="#e2e8f0">1M-1 BTC</text>
+<rect x="110" y="160" width="8.0" height="24" rx="4" fill="#a855f7"/>
+<text x="126.0" y="176.3" font-size="12" fill="#cbd5e1" font-weight="500">26,135 BTC (269,643 UTXOs)</text>
+<text x="100" y="210.3" text-anchor="end" font-size="12" fill="#e2e8f0">1-100 BTC</text>
+<rect x="110" y="194" width="550.0" height="24" rx="4" fill="#ef4444"/>
+<text x="668.0" y="210.3" font-size="12" fill="#cbd5e1" font-weight="500">1,797,382 BTC (52,837 UTXOs)</text>
+<text x="100" y="244.3" text-anchor="end" font-size="12" fill="#e2e8f0">&gt;=100 BTC</text>
+<rect x="110" y="228" width="24.8" height="24" rx="4" fill="#a855f7"/>
+<text x="142.8" y="244.3" font-size="12" fill="#cbd5e1" font-weight="500">81,176 BTC (253 UTXOs)</text>
+</svg>
+  </div>
+
+  <h2>4. Migration Fee-Rate Sensitivity &amp; Economic Dust Cutoff</h2>
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>Fee Rate</th>
+          <th>Move Cost (5&times; batch)</th>
+          <th>Cutoff Bucket</th>
+          <th>Economical UTXOs</th>
+          <th>Economical BTC</th>
+          <th>Total Fees</th>
+          <th>Days @ 50% Blocks</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>10 sat/vB</td><td>682 sat</td><td>&ge; 1,000 sat</td><td>7,095,406</td><td>1,907,001 BTC</td><td>51 BTC</td><td>7.1 days</td></tr>
+<tr><td>50 sat/vB</td><td>3,410 sat</td><td>&ge; 10,000 sat</td><td>2,893,116</td><td>1,906,860 BTC</td><td>101 BTC</td><td>2.8 days</td></tr>
+<tr><td>200 sat/vB</td><td>13,640 sat</td><td>&ge; 100,000 sat</td><td>850,205</td><td>1,906,368 BTC</td><td>120 BTC</td><td>0.8 days</td></tr>
+<tr><td>500 sat/vB</td><td>34,100 sat</td><td>&ge; 100,000 sat</td><td>850,205</td><td>1,906,368 BTC</td><td>300 BTC</td><td>0.8 days</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Computed by <code>migration.py</code> from block 978,844 UTXO counts. Reused hidden-key addresses (P2PKH/P2WPKH/P2SH/P2WSH) require spend history and are not included.</p>
+  </div>
+</main>
+</body>
+</html>

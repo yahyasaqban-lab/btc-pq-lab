@@ -1,49 +1,86 @@
 # btc-pq-lab
 
-Measurements of what post-quantum signatures would cost Bitcoin, a mainnet
-scan of which coins expose public keys, and tools for a BIP-360 (Pay to Merkle
-Root) + ML-DSA prototype on Bitcoin Inquisition.
+Measurements of what post-quantum signatures would cost Bitcoin, a mainnet scan
+of which coins expose public keys, worst-case block validation studies, and an
+offline Python reference verifier + test-vector suite for a BIP-360 0.13.0
+(Pay to Merkle Root) + ML-DSA-44 prototype on Bitcoin Inquisition.
+
+## Key Findings at a Glance
+
+| Dimension | Measured Result | Source |
+| --- | --- | --- |
+| **1-in / 2-out payment size** | Schnorr **154 vB** vs. Falcon-512 **529 vB**, ML-DSA-44 **1,074 vB** (7.0×), SLH-DSA-128s **2,112 vB** | `bench.py` |
+| **520-byte limit: Option A vs. B** | Leaf `0xc2` (4,000 B elements) vs. `OP_CHECKSIG_MLDSA_CHUNKED` (`0xc5`, leaf `0xc0`): **+5 vB** (+21 witness bytes) | `docs/size-limit-alternatives.md`, `p2mr_tx.py` |
+| **Worst-case block (ML-DSA-44, w=100)** | **0.38–0.39×** (Apple M4 NEON) and **0.44–0.46×** (Xeon AVX2) today's Schnorr worst case; portable C **0.92–1.11×** | `docs/worst-case-validation.md` |
+| **PQ_CSFS (`ctx="bitcoin/csfs"`)** | Native **0.38–0.61×** up to 4,000 B messages; portable C reaches **1.24–1.27×** on x86 at 4,000 B | `docs/pq-csfs.md` |
+| **MASS / SHRINCS sigops weights** | Weight 50 lets SLH-DSA-128s reach **14–17×** and stateless SHRINCS **13–18×** today's worst case; charging `len(sig)` keeps SHRINCS at **0.15×** | `docs/mass-weights.md`, `docs/shrincs-cost.md` |
+| **Mainnet exposed UTXOs (block 978,844)** | **54.9M / 162.0M UTXOs (33.9%)** expose a pubkey (**1.91M BTC**); **87%** hold <1,000 sat; **1.70M BTC** sit in 34k early P2PK outputs | `results/exposed_utxos.txt` |
+| **Migration capacity (5× batched, 50% blocks)** | Exposed ≥1,000 sat (7.1M): **~7 days**; all exposed (54.9M): **54 days**; whole UTXO set (162M): **224 days** | `migration.py` |
+
+## Code Layout
+
+- `btc_pq/`: shared Python library (`p2mr.py` hashing/trees/bech32m/chunking, `tx.py` BIP-144 serialization/parsing & full BIP-341 sighash, `interpreter.py` offline P2MR + ML-DSA-44 + Option B + PQ_CSFS consensus verifier).
 
 | Script | What it does |
 | --- | --- |
-| `bench.py` | Key/signature sizes, sign/verify speed, payment size and fee for Schnorr vs ML-DSA, Falcon and SLH-DSA |
-| `migration.py` | Days and fees to move coins to quantum-resistant outputs, by share of block space |
-| `p2mr_toy.py` | Toy P2MR address with an ML-DSA leaf and an SLH-DSA backup leaf; spends and tamper tests |
-| `p2mr_tx.py` | The same spend as a serialized segwit transaction with a BIP-341 script-path sighash |
-| `exposed_utxos.py` | Counts UTXOs with a visible public key (P2PK, P2TR, bare multisig) in a `dumptxoutset` snapshot, by type and value |
-| `p2mr_regtest.py` | End-to-end ML-DSA P2MR spend against the Inquisition prototype on regtest |
-| `make_mldsa_spend_vectors.py` | Writes `vectors/p2mr_mldsa_spend.json`: valid and invalid `OP_CHECKSIG_MLDSA` spends |
-| `check_bip360_vectors.py` | Checks the toy P2MR code against the official BIP-360 vectors in `vectors/` |
+| `bench.py` | Key/signature sizes, warm-up + median/IQR sign/verify speed, tx vBytes, Option A vs. B layouts; supports `--fee-rate`, `--runs`, `--depth`, `--json`, `--csv` |
+| `migration.py` | Block space, time, total fees, and fee-rate sensitivity / economic dust cutoff; ingests `--snapshot-json` from `exposed_utxos.py` or defaults to block 978,844 |
+| `exposed_utxos.py` | Scans a `dumptxoutset` snapshot for exposed keys by script type, value bucket, creation-height era cohort, coinbase flag, and P2PK subtype; supports `--json` |
+| `p2mr_toy.py` | Teaching model of BIP-360 0.13.0 P2MR (single-leaf and ML-DSA + SLH-DSA 2-leaf trees) with tamper and control-parity checks |
+| `p2mr_tx.py` | Real BIP-144 serialized P2MR spends with BIP-341/342 script-path sighash comparing 2-leaf, single-leaf Option A (`0xc2`), and Option B chunked (`0xc5`) |
+| `p2mr_regtest.py` | End-to-end ML-DSA P2MR spend against Bitcoin Inquisition on regtest (supports `--single-leaf` for BIP-360 0.13.0) |
+| `make_mldsa_spend_vectors.py` | Writes `vectors/p2mr_mldsa_spend.json` (19 BIP-360 0.13.0 vectors) and `vectors/p2mr_mldsa_extended.json` (10 Option B, PQ_CSFS, weight-budget & `OP_INTERNALKEY` vectors) |
+| `verify_mldsa_vectors.py` | Offline consensus verifier checking every valid/invalid spend vector and exact `ScriptError` name (supports `--bip360 0.12\|0.13`) |
+| `check_bip360_vectors.py` | Checks P2MR tree hashing, scriptPubKeys, bech32m addresses, and control blocks against all 13 official BIP-360 vectors in `vectors/` |
+| `generate_report.py` | Generates a zero-dependency standalone HTML + inline SVG visual report at `results/report.html` |
 
-## Results
+## Research Docs & Results
 
-- `results/exposed_utxos.txt`: mainnet scan at block 978,844. 54.9M of 162.0M UTXOs (33.9%) expose a
-  public key, holding 1.91M BTC; 87% of those UTXOs hold under 1,000 sat.
-- `docs/BIN-draft-p2mr-mldsa.md`: draft binana entry for the prototype (sent to the binana maintainer as BIN-2026-0004; see gitlab.com/yahyasaqban/binana).
-- `docs/size-limit-alternatives.md`: options for fitting ML-DSA into tapscript's 520-byte element limit.
-- `docs/worst-case-validation.md`: worst-case block validation time with ML-DSA-44 vs Schnorr (validation weight 100 keeps it below today's worst case).
+- `docs/BIN-draft-p2mr-mldsa.md` — Draft BIN-2026-0004 specification for P2MR (BIP-360 0.13.0) + `OP_CHECKSIG_MLDSA` (sent to the binana maintainer; see `gitlab.com/yahyasaqban/binana`).
+- `docs/impact-analysis.md` — Engineering, economic, and governance trade-offs of deploying P2MR + ML-DSA-44 on Bitcoin.
+- `docs/size-limit-alternatives.md` — Options for fitting ML-DSA into tapscript's 520-byte stack element limit (Option A leaf `0xc2` vs. Option B chunking `0xc5`).
+- `docs/worst-case-validation.md` — Worst-case block validation time for ML-DSA-44 (native NEON/AVX2 and portable C) vs. Schnorr.
+- `docs/pq-csfs.md` — Extending BIP-348 `OP_CHECKSIGFROMSTACK` with ML-DSA-44 (`ctx="bitcoin/csfs"`), domain separation, and worst-case timings by message length.
+- `docs/mass-weights.md` — Worst-case block validation per MASS signature type (`cryptoquick/bips#52`) at weights 50/100 with RDPS on/off.
+- `docs/shrincs-cost.md` — SHRINCS worst-case validation under `CHECKSIGMUX` and why charging `cost = len(signature)` eliminates signature-reuse DoS.
+- `docs/review-qubit-pr52.md` — Line-by-line technical review of QuBit drafts (`cryptoquick/bips#52`).
+- `results/exposed_utxos.txt` — Mainnet UTXO scan at block 978,844.
+- `results/report.html` — Standalone visual summary generated by `generate_report.py`.
 
-## Setup
+## Setup & Verification
 
 ```bash
 brew install liboqs
 export OQS_INSTALL_PATH=/opt/homebrew/opt/liboqs
-uv sync
-uv run python bench.py
+uv sync --frozen
+
+# Run the full unit test suite (P2MR, BIP-341 sighash, spend vectors, UTXO->migration pipeline)
+uv run python -m unittest discover -s tests -v
+
+# Check official BIP-360 construction vectors (13/13) and ML-DSA spend vectors (29/29)
+uv run python check_bip360_vectors.py
+uv run python verify_mldsa_vectors.py
+
+# Run benchmarks, migration model, and regenerate the standalone visual report
+uv run python bench.py --json results/bench.json
+uv run python migration.py
+uv run python generate_report.py
 ```
 
 For `exposed_utxos.py`, a synced Bitcoin Core 28+ node (pruned is fine):
 
 ```bash
 bitcoin-cli dumptxoutset "$PWD/utxo.dat" latest
-uv run python exposed_utxos.py utxo.dat
+uv run python exposed_utxos.py utxo.dat --json results/exposed_utxos.json
+uv run python migration.py --snapshot-json results/exposed_utxos.json
 ```
 
 ## Caveats
 
-- `p2mr_toy.py` and `p2mr_tx.py` use placeholder opcodes; `p2mr_regtest.py` and the spend vectors match the
-  Inquisition prototype (leaf version 0xc2, `OP_CHECKSIG_MLDSA` = 0xc4).
-- Payment sizes use today's witness discount and no signature aggregation.
-- `exposed_utxos.py` sees only output types; reused hidden-key addresses need spending history.
+- `p2mr_toy.py` uses a placeholder opcode for its SLH-DSA backup leaf; `p2mr_tx.py`, `p2mr_regtest.py`, `btc_pq/interpreter.py`, and the spend vectors match the Bitcoin Inquisition prototype (`p2mr-bip360-0.13`: leaf `0xc2`, `OP_CHECKSIG_MLDSA` = `0xc4`, `OP_CHECKSIG_MLDSA_CHUNKED` = `0xc5`, `OP_CHECKSIGFROMSTACK` = `0xcc`).
+- Payment sizes use today's 4× witness discount and no signature aggregation.
+- `exposed_utxos.py` inspects the UTXO set only; reused hidden-key addresses require full spend history, so exposed figures are lower bounds.
+- `btc_pq/interpreter.py` is a **partial** tapscript interpreter: it implements only the opcodes the vectors use (pushes, `OP_DUP`/`2DUP`/`3DUP`/`DROP`/`EQUAL(VERIFY)`/`VERIFY`/`RETURN`, the ML-DSA opcodes and CSFS) and returns `BAD_OPCODE` for anything else. It is a cross-check for vectors, not a consensus implementation.
+- Vector status: `vectors/p2mr_mldsa_spend_v000.json` (14 vectors, BIP-360 0.12 depth-zero rule) passes in the C++ prototype. `p2mr_mldsa_spend.json` (19) and `p2mr_mldsa_extended.json` (10) pass the Python verifier; the C++ check is pending, and the error names `MLDSA_CHUNK_SIZE`, `MLDSA_CHUNK_COUNT` and `TAPSCRIPT_VALIDATION_WEIGHT` are provisional.
 
 Not for real funds.
